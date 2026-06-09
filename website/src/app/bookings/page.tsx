@@ -24,7 +24,7 @@ export default function BookingsPage() {
     const [refreshing, setRefreshing] = useState(false);
     const [penaltyBalance, setPenaltyBalance] = useState(0);
     const [statusFilter, setStatusFilter] = useState('ALL');
-    
+
 
     const getStatusWeight = (status: string) => {
         switch (status) {
@@ -71,7 +71,7 @@ export default function BookingsPage() {
         try {
             if (!isBackground) setLoading(true);
             else setRefreshing(true);
-            
+
             const response = await api.get('/customer/bookings');
             if (response.data.success) {
                 setBookings(response.data.data);
@@ -93,11 +93,11 @@ export default function BookingsPage() {
         const sched = new Date(scheduledDate);
         const [h, m] = scheduledTime.split(':').map(Number);
         sched.setHours(h, m, 0, 0);
-        
+
         const hoursDiff = (sched.getTime() - now.getTime()) / (1000 * 60 * 60);
         const willHavePenalty = hoursDiff < 12;
 
-        const message = willHavePenalty 
+        const message = willHavePenalty
             ? "Wait! Cancelling within 12 hours will add a cancellation service charge to your NEXT booking.\n\nTry to RESCHEDULE instead to avoid this charge!\n\nClick OK to Cancel Anyway, or Cancel to keep your booking."
             : "Are you sure you want to cancel this booking? Try to reschedule instead!";
 
@@ -114,8 +114,8 @@ export default function BookingsPage() {
                     if (response.data.success) {
                         showAlert({
                             title: 'Booking Cancelled',
-                            message: response.data.penaltyApplied 
-                                ? "Booking cancelled. A cancellation service charge will be applied to your next booking." 
+                            message: response.data.penaltyApplied
+                                ? "Booking cancelled. A cancellation service charge will be applied to your next booking."
                                 : "Booking cancelled successfully.",
                             type: 'success'
                         });
@@ -161,7 +161,7 @@ export default function BookingsPage() {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-10">
                     <div>
                         <h1 className="text-4xl font-extrabold text-gray-900 mb-2">My Bookings</h1>
-                        <p className="text-gray-600 font-medium">Track and manage your service requests</p>
+                        <p className="text-gray-600 font-medium">Track & Manage your service requests</p>
                     </div>
                     <div className="flex items-center gap-3">
                         <select
@@ -174,7 +174,7 @@ export default function BookingsPage() {
                             <option value="COMPLETED">Completed</option>
                             <option value="CANCELLED">Cancelled</option>
                         </select>
-                        <button 
+                        <button
                             onClick={() => fetchBookings()}
                             disabled={refreshing}
                             className="p-3 bg-white border border-gray-200 rounded-2xl text-gray-900 hover:bg-gray-50 transition-all flex items-center gap-2 group shadow-sm flex-shrink-0"
@@ -205,90 +205,90 @@ export default function BookingsPage() {
                             </div>
                         ) : (
                             displayBookings.map(booking => (
-                            <div key={booking.id} className="glass-card group p-1 border border-gray-100 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/10 transition-all bg-white/80">
-                                <div className="p-6 flex flex-col md:flex-row gap-6">
-                                    {/* Service Info */}
-                                    <div className="flex-grow space-y-4">
-                                        <div className="flex items-start justify-between">
-                                            <div>
-                                                <h3 className="text-2xl font-black text-gray-900 group-hover:text-indigo-600 transition-colors">
-                                                    {booking.service?.name || 'Unknown Service'}
-                                                </h3>
-                                                <p className="text-[10px] text-gray-400 font-bold mt-1 uppercase tracking-widest bg-gray-100 inline-block px-2 py-0.5 rounded">
-                                                    ID: {booking.bookingNumber || booking.id.substring(0, 8)}
-                                                </p>
+                                <div key={booking.id} className="glass-card group p-1 border border-gray-100 hover:border-indigo-200 hover:shadow-xl hover:shadow-indigo-500/10 transition-all bg-white/80">
+                                    <div className="p-6 flex flex-col md:flex-row gap-6">
+                                        {/* Service Info */}
+                                        <div className="flex-grow space-y-4">
+                                            <div className="flex items-start justify-between">
+                                                <div>
+                                                    <h3 className="text-2xl font-black text-gray-900 group-hover:text-indigo-600 transition-colors">
+                                                        {booking.service?.name || 'Unknown Service'}
+                                                    </h3>
+                                                    <p className="text-[10px] text-gray-400 font-bold mt-1 uppercase tracking-widest bg-gray-100 inline-block px-2 py-0.5 rounded">
+                                                        ID: {booking.bookingNumber || booking.id.substring(0, 8)}
+                                                    </p>
+                                                </div>
+                                                <span className={`px-4 py-1.5 rounded-full text-[10px] font-black border shadow-sm ${getStatusStyles(booking.status)}`}>
+                                                    {booking.status}
+                                                </span>
                                             </div>
-                                            <span className={`px-4 py-1.5 rounded-full text-[10px] font-black border shadow-sm ${getStatusStyles(booking.status)}`}>
-                                                {booking.status}
-                                            </span>
+
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
+                                                <div className="flex items-center gap-3 text-gray-600">
+                                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center">
+                                                        <Calendar className="w-4 h-4 text-indigo-600" />
+                                                    </div>
+                                                    <span className="text-sm font-bold">{new Date(booking.scheduledDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
+                                                </div>
+                                                <div className="flex items-center gap-3 text-gray-600">
+                                                    <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center">
+                                                        <Clock className="w-4 h-4 text-indigo-600" />
+                                                    </div>
+                                                    <span className="text-sm font-bold">{booking.scheduledTime}</span>
+                                                </div>
+                                            </div>
                                         </div>
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-                                            <div className="flex items-center gap-3 text-gray-600">
-                                                <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center">
-                                                    <Calendar className="w-4 h-4 text-indigo-600" />
+                                        {/* Divider for mobile */}
+                                        <div className="h-px bg-gray-100 md:hidden"></div>
+
+                                        {/* Technician & Price */}
+                                        <div className="md:w-64 md:border-l border-gray-100 md:pl-6 flex flex-col justify-between gap-4">
+                                            {booking.technician ? (
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-10 h-10 rounded-full bg-indigo-100 overflow-hidden ring-2 ring-indigo-50 shadow-inner">
+                                                        {booking.technician.profilePhotoUrl ? (
+                                                            <img
+                                                                src={resolveImageUrl(booking.technician.profilePhotoUrl)}
+                                                                alt={booking.technician.firstName}
+                                                                className="w-full h-full object-cover"
+                                                                onError={(e) => { e.currentTarget.src = 'https://ui-avatars.com/api/?name=Tech&background=6C63FF&color=fff' }}
+                                                            />
+                                                        ) : (
+                                                            <div className="w-full h-full flex items-center justify-center text-sm font-bold text-indigo-600">
+                                                                {booking.technician.firstName[0]}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div>
+                                                        <p className="text-[10px] text-gray-400 uppercase tracking-wider font-black">Technician</p>
+                                                        <p className="text-sm font-bold text-gray-900">{booking.technician.firstName} {booking.technician.lastName}</p>
+                                                    </div>
                                                 </div>
-                                                <span className="text-sm font-bold">{new Date(booking.scheduledDate).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</span>
-                                            </div>
-                                            <div className="flex items-center gap-3 text-gray-600">
-                                                <div className="w-8 h-8 rounded-lg bg-indigo-50 flex items-center justify-center">
-                                                    <Clock className="w-4 h-4 text-indigo-600" />
+                                            ) : (
+                                                <div className="flex items-center gap-3 opacity-60">
+                                                    <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
+                                                        <User className="w-5 h-5 text-gray-400" />
+                                                    </div>
+                                                    <p className="text-xs font-bold text-gray-500">Awaiting technician assignment</p>
                                                 </div>
-                                                <span className="text-sm font-bold">{booking.scheduledTime}</span>
+                                            )}
+
+                                            <div className="flex flex-col mt-4 pt-4 border-t border-gray-100 gap-3">
+                                                <div className="text-2xl font-black text-gray-900">₹{booking.totalAmount}</div>
+                                                <div className="flex items-center justify-between mt-2">
+                                                    <Link
+                                                        href={`${url('status')}?id=${booking.id}`}
+                                                        className="flex items-center gap-1.5 text-indigo-600 text-sm font-black hover:text-indigo-800 transition-all bg-indigo-50 hover:bg-indigo-100/80 px-5 py-2.5 rounded-xl border border-indigo-100 shadow-sm ml-auto"
+                                                    >
+                                                        Details <ChevronRight className="w-4 h-4" />
+                                                    </Link>
+                                                </div>
                                             </div>
                                         </div>
                                     </div>
-
-                                    {/* Divider for mobile */}
-                                    <div className="h-px bg-gray-100 md:hidden"></div>
-
-                                    {/* Technician & Price */}
-                                    <div className="md:w-64 md:border-l border-gray-100 md:pl-6 flex flex-col justify-between gap-4">
-                                        {booking.technician ? (
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-10 h-10 rounded-full bg-indigo-100 overflow-hidden ring-2 ring-indigo-50 shadow-inner">
-                                                     {booking.technician.profilePhotoUrl ? (
-                                                         <img 
-                                                             src={resolveImageUrl(booking.technician.profilePhotoUrl)} 
-                                                             alt={booking.technician.firstName} 
-                                                             className="w-full h-full object-cover" 
-                                                             onError={(e) => { e.currentTarget.src = 'https://ui-avatars.com/api/?name=Tech&background=6C63FF&color=fff' }}
-                                                         />
-                                                     ) : (
-                                                        <div className="w-full h-full flex items-center justify-center text-sm font-bold text-indigo-600">
-                                                            {booking.technician.firstName[0]}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                                <div>
-                                                    <p className="text-[10px] text-gray-400 uppercase tracking-wider font-black">Technician</p>
-                                                    <p className="text-sm font-bold text-gray-900">{booking.technician.firstName} {booking.technician.lastName}</p>
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <div className="flex items-center gap-3 opacity-60">
-                                                <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center">
-                                                    <User className="w-5 h-5 text-gray-400" />
-                                                </div>
-                                                <p className="text-xs font-bold text-gray-500">Awaiting technician assignment</p>
-                                            </div>
-                                        )}
-
-                                        <div className="flex flex-col mt-4 pt-4 border-t border-gray-100 gap-3">
-                                            <div className="text-2xl font-black text-gray-900">₹{booking.totalAmount}</div>
-                                            <div className="flex items-center justify-between mt-2">
-                                                 <Link 
-                                                     href={`${url('status')}?id=${booking.id}`}
-                                                     className="flex items-center gap-1.5 text-indigo-600 text-sm font-black hover:text-indigo-800 transition-all bg-indigo-50 hover:bg-indigo-100/80 px-5 py-2.5 rounded-xl border border-indigo-100 shadow-sm ml-auto"
-                                                 >
-                                                     Details <ChevronRight className="w-4 h-4" />
-                                                 </Link>
-                                             </div>
-                                         </div>
-                                     </div>
-                                 </div>
-                             </div>
-                         )))}
+                                </div>
+                            )))}
                     </div>
                 )}
             </div>
