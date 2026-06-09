@@ -630,29 +630,13 @@ router.post(
         try {
             const { phone, email } = req.body;
 
-            const techs = await db.select({
-                id: technicianTable.id,
-                firstName: technicianTable.firstName,
-                lastName: technicianTable.lastName,
-                phone: technicianTable.phone,
-                email: technicianTable.email,
-                whatsappNumber: technicianTable.whatsappNumber,
-                profilePhotoUrl: technicianTable.profilePhotoUrl,
-                status: technicianTable.status,
-                isAvailable: technicianTable.isAvailable,
-                isVerified: technicianTable.isVerified,
-                createdAt: technicianTable.createdAt,
-                updatedAt: technicianTable.updatedAt,
-            })
-            .from(technicianTable)
-            .where(and(
-                eq(technicianTable.phone, phone),
-                eq(technicianTable.email, email),
-                eq(technicianTable.status, 'ACTIVE')
-            ))
-            .limit(1);
-
-            const technician = techs[0] || null;
+            const technician = await db.query.technician.findFirst({
+                where: and(
+                    eq(technicianTable.phone, phone),
+                    eq(technicianTable.email, email),
+                    eq(technicianTable.status, 'ACTIVE')
+                ),
+            });
 
             if (!technician) {
                 res.status(401).json({

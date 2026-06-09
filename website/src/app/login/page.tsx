@@ -50,9 +50,6 @@ export default function LoginPage() {
                 if (response.data.success) {
                     const fetchedCities = response.data.data;
                     setLocations(fetchedCities);
-                    if (fetchedCities.length > 0) {
-                        setFormData(prev => ({ ...prev, city: fetchedCities[0] }));
-                    }
                 }
             } catch (err) {
                 console.error('Failed to fetch active cities', err);
@@ -99,7 +96,9 @@ export default function LoginPage() {
                 saveTenantCookie(formData.tenantSlug);
                 login(response.data.data.customer);
             }
-            router.push('/');
+            const params = new URLSearchParams(window.location.search);
+            const redirectTo = params.get('redirect') || '/';
+            router.push(redirectTo);
         } catch (err: any) {
             setError(err.response?.data?.error || 'Authentication failed');
         } finally {
@@ -186,8 +185,9 @@ export default function LoginPage() {
                                 value={formData.city} 
                                 onChange={e => setFormData({ ...formData, city: e.target.value })}
                             >
+                                <option value="">Select City</option>
                                 {locations.length === 0 ? (
-                                    <option value="">Loading locations...</option>
+                                    <option value="" disabled>Loading locations...</option>
                                 ) : (
                                     locations.map((loc) => (
                                         <option key={loc} value={loc}>

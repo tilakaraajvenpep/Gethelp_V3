@@ -6,7 +6,7 @@ async function main() {
 
     try {
         console.log('--- 1. Technicians in gethelp_tenant_gog ---');
-        const techs = await pool.query('SELECT id, "firstName", "lastName", status, "isAvailable", "isVerified", latitude, longitude, "serviceRadius" FROM "Technician";');
+        const techs = await pool.query('SELECT * FROM "Technician";');
         console.log(techs.rows);
 
         console.log('\n--- 2. Technician Services ---');

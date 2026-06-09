@@ -5,6 +5,7 @@ import { IndianRupee, Clock, CheckCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useBookingStore } from '../../store/useBookingStore';
+import { useCustomerAuth } from '@/hooks/useCustomerAuth';
 
 interface ServiceDetailBookingProps {
     serviceId: string;
@@ -47,6 +48,7 @@ export default function ServiceDetailBooking({ serviceId, basePrice, baseDuratio
 
     const router = useRouter();
     const { setSelectedService, setSelectedAddons } = useBookingStore();
+    const { isAuthenticated } = useCustomerAuth();
 
     return (
         <div className="p-8 sm:p-12 bg-white">
@@ -139,6 +141,12 @@ export default function ServiceDetailBooking({ serviceId, basePrice, baseDuratio
                         onClick={() => {
                             setSelectedService(serviceId);
                             setSelectedAddons(selectedAddonIds);
+                            if (!isAuthenticated) {
+                                const addonsQuery = selectedAddonIds.length > 0 ? `&addons=${selectedAddonIds.join(',')}` : '';
+                                const redirectUrl = `/book?serviceId=${serviceId}${addonsQuery}`;
+                                router.push(`/login?redirect=${encodeURIComponent(redirectUrl)}`);
+                                return;
+                            }
                             router.push('/book');
                         }}
                         className="w-full sm:w-auto btn-primary py-4 px-12 text-lg font-bold rounded-xl text-center shadow-lg shadow-[#6C63FF]/20 hover:shadow-[#6C63FF]/40 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer border-none"
