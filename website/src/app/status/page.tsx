@@ -9,6 +9,8 @@ import {
 import api from '../../api/client'
 import { useTenantUrl } from '../../hooks/useTenantUrl'
 import { useAlert } from '@/hooks/useAlert'
+import { useBookingStore } from '@/store/useBookingStore'
+import { useCustomerAuth } from '@/hooks/useCustomerAuth'
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'http://localhost:3000'
 
@@ -95,6 +97,9 @@ function ETADisplay({
 export default function BookingStatusPage() {
     const { showAlert, showConfirm } = useAlert()
     const url = useTenantUrl()
+    const { activeBookingId, setActiveBooking } = useBookingStore()
+    const { isAuthenticated } = useCustomerAuth()
+
     const [bookingId, setBookingId] = useState('')
     const [booking, setBooking] = useState<any>(null)
     const [loading, setLoading] = useState(false)
@@ -111,6 +116,30 @@ export default function BookingStatusPage() {
     const [loadingSlots, setLoadingSlots] = useState(false)
     const pollingRef = useRef<NodeJS.Timeout | null>(null)
     const bookingIdRef = useRef('')
+
+    // Fetch user's bookings to choose from if activeBookingId is not set
+    const [customerBookings, setCustomerBookings] = useState<any[]>([])
+    const [loadingCustomerBookings, setLoadingCustomerBookings] = useState(false)
+
+    const fetchCustomerActiveBookings = async () => {
+        try {
+            setLoadingCustomerBookings(true)
+            const response = await api.get('/customer/bookings')
+            if (response.data.success) {
+                setCustomerBookings(response.data.data || [])
+            }
+        } catch (error) {
+            console.error('Failed to fetch customer bookings for status check:', error)
+        } finally {
+            setLoadingCustomerBookings(false)
+        }
+    }
+
+    useEffect(() => {
+        if (isAuthenticated && !booking && !activeBookingId) {
+            fetchCustomerActiveBookings()
+        }
+    }, [isAuthenticated, booking, activeBookingId])
 
     // Pass bookingId explicitly to avoid stale closure bug
     const fetchSlots = async (bookingId: string, dateStr: string) => {
@@ -155,6 +184,7 @@ export default function BookingStatusPage() {
             const data = await res.json()
             if (data.success && data.data) {
                 setBooking(data.data)
+                setActiveBooking(data.data.id) // Save to Zustand store
                 setLastUpdated(new Date())
                 setLiveConnected(true)
                 if (!silent) setError('')
@@ -186,9 +216,16 @@ export default function BookingStatusPage() {
         if (typeof window !== 'undefined') {
             const params = new URLSearchParams(window.location.search)
             const id = params.get('id')
-            if (id) { setBookingId(id); fetchBooking(id) }
+            if (id) {
+                window.history.replaceState({}, '', '/status')
+                setBookingId(id)
+                fetchBooking(id)
+            } else if (activeBookingId) {
+                setBookingId(activeBookingId)
+                fetchBooking(activeBookingId)
+            }
         }
-    }, [])
+    }, [activeBookingId])
 
     const handleSearch = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -322,13 +359,13 @@ export default function BookingStatusPage() {
 
                 {/* Search form (when no booking loaded) */}
                 {!booking && (
-                    <div className="mb-8">
+                    <div className="mb-8 space-y-6">
                         <div className="text-center mb-8">
                             <div className="w-16 h-16 bg-indigo-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
                                 <Activity className="w-8 h-8 text-indigo-600" />
                             </div>
                             <h1 className="text-3xl font-black text-gray-900 mb-2">Track Your Service</h1>
-                            <p className="text-gray-500">Enter your booking ID for real-time progress updates</p>
+                            <p className="text-gray-500">Enter your booking ID or number for real-time progress updates</p>
                         </div>
                         <div className="bg-white rounded-2xl shadow-lg p-6">
                             <form onSubmit={handleSearch} className="flex gap-3">
@@ -336,7 +373,7 @@ export default function BookingStatusPage() {
                                     type="text"
                                     value={bookingId}
                                     onChange={e => setBookingId(e.target.value)}
-                                    placeholder="Booking ID or number…"
+                                    placeholder="Booking ID or number (e.g. BK-10025)..."
                                     className="flex-1 px-4 py-3 border-2 border-gray-100 focus:border-indigo-500 rounded-xl outline-none font-semibold text-gray-900 transition-all"
                                 />
                                 <button
@@ -349,6 +386,48 @@ export default function BookingStatusPage() {
                             </form>
                             {error && <p className="text-red-500 mt-3 text-sm font-semibold">{error}</p>}
                         </div>
+
+                        {/* Customer Bookings Quick Select */}
+                        {isAuthenticated && customerBookings.length > 0 && (
+                            <div className="bg-white rounded-2xl shadow-lg p-6 space-y-4">
+                                <h3 className="text-lg font-bold text-gray-900 border-b border-gray-100 pb-2">Your Active Bookings</h3>
+                                {loadingCustomerBookings ? (
+                                    <div className="flex justify-center py-4">
+                                        <Loader2 className="w-6 h-6 text-[#6C63FF] animate-spin" />
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 gap-3 max-h-60 overflow-y-auto pr-1">
+                                        {customerBookings
+                                            .filter(b => ['PENDING', 'ASSIGNED', 'CONFIRMED', 'TECHNICIAN_REACHED', 'IN_PROGRESS'].includes(b.status))
+                                            .map((b) => (
+                                                <button
+                                                    key={b.id}
+                                                    type="button"
+                                                    onClick={() => {
+                                                        setBookingId(b.bookingNumber || b.id)
+                                                        fetchBooking(b.bookingNumber || b.id)
+                                                    }}
+                                                    className="w-full text-left p-4 border border-gray-100 hover:border-[#6C63FF] rounded-xl flex justify-between items-center transition-all bg-gray-50/50 hover:bg-[#6C63FF]/5 group"
+                                                >
+                                                    <div>
+                                                        <p className="font-bold text-gray-800 group-hover:text-[#6C63FF] transition-colors">{b.service?.name}</p>
+                                                        <p className="text-xs text-gray-400 font-bold uppercase mt-0.5">#{b.bookingNumber || b.id.substring(0, 8)}</p>
+                                                    </div>
+                                                    <div className="text-right">
+                                                        <span className="text-xs font-bold px-2.5 py-1 bg-indigo-50 text-indigo-600 rounded-full border border-indigo-100">
+                                                            {b.status}
+                                                        </span>
+                                                        <p className="text-[10px] text-gray-400 mt-1">{new Date(b.scheduledDate).toLocaleDateString()} at {b.scheduledTime}</p>
+                                                    </div>
+                                                </button>
+                                            ))}
+                                        {customerBookings.filter(b => ['PENDING', 'ASSIGNED', 'CONFIRMED', 'TECHNICIAN_REACHED', 'IN_PROGRESS'].includes(b.status)).length === 0 && (
+                                            <p className="text-sm text-gray-500 font-medium py-2">No active bookings found. Track a guest booking using the input field above.</p>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
                 )}
 
@@ -366,7 +445,7 @@ export default function BookingStatusPage() {
                             <button
                                 onClick={() => {
                                     setBooking(null); setBookingId('')
-                                    if (typeof window !== 'undefined') window.history.pushState({}, '', '/status')
+                                    setActiveBooking(null)
                                 }}
                                 className="text-xs font-bold text-gray-500 hover:text-gray-800 border border-gray-200 px-3 py-1.5 rounded-lg transition-colors"
                             >

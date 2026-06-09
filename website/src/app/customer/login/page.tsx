@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { useCustomerAuth } from '@/hooks/useCustomerAuth'
+import { getTenantFromHost } from '@/utils/tenantResolver'
 
 export default function CustomerLoginPage() {
     const router = useRouter()
@@ -14,6 +15,8 @@ export default function CustomerLoginPage() {
     const [error, setError] = useState('')
     const [generatedOtp, setGeneratedOtp] = useState('')
 
+    const tenantId = (typeof window !== 'undefined' && getTenantFromHost()) || 'demo'
+
     const handleSendOTP = async (e: React.FormEvent) => {
         e.preventDefault()
         setLoading(true)
@@ -22,7 +25,7 @@ export default function CustomerLoginPage() {
         try {
             const response = await fetch('/api/v1/auth/customer/send-otp', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Tenant-ID': 'demo', 'X-API-Key': 'sk_test_key' },
+                headers: { 'Content-Type': 'application/json', 'X-Tenant-ID': tenantId, 'X-API-Key': 'sk_test_key' },
                 body: JSON.stringify({ phone }),
             })
 
@@ -53,7 +56,7 @@ export default function CustomerLoginPage() {
         try {
             const response = await fetch('/api/v1/auth/customer/verify-otp', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Tenant-ID': 'demo', 'X-API-Key': 'sk_test_key' },
+                headers: { 'Content-Type': 'application/json', 'X-Tenant-ID': tenantId, 'X-API-Key': 'sk_test_key' },
                 body: JSON.stringify({ phone, otp }),
             })
 

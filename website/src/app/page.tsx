@@ -1,9 +1,8 @@
 import Link from 'next/link'
 import { cookies } from 'next/headers'
 import { Wrench, Zap, Wind, Sparkles, ArrowRight, Phone, MapPin, CheckCircle2, ChevronRight, Star, Heart, Shield, Award, Smartphone, Calendar, Trophy } from 'lucide-react'
-import HeroSlideshow from '../components/HeroSlideshow'
+import HeroGraphic from '../components/HeroGraphic'
 import HeroSearchBar from '../components/HeroSearchBar'
-import { getHeroSlides } from '../utils/heroSlides'
 
 // Fetch services from the backend API
 async function getServices(tenantId: string) {
@@ -216,7 +215,6 @@ export default async function HomePage({ searchParams }: { searchParams?: { tena
     const servicesData = await getServices(tenantSlug);
     const tenantDetails = await getTenantDetails(tenantSlug);
     console.log('TENANT DETAILS FETCHED:', { tenantSlug, tenantDetails });
-    const slides = getHeroSlides();
 
     const cookieStore = cookies();
     const userId = cookieStore.get('customer-id')?.value || '';
@@ -330,9 +328,9 @@ export default async function HomePage({ searchParams }: { searchParams?: { tena
                         </div>
                     </div>
 
-                    {/* Hero Graphic / Slideshow */}
+                    {/* Hero Graphic */}
                     <div className="hidden lg:flex justify-center items-center">
-                        <HeroSlideshow slides={slides} />
+                        <HeroGraphic />
                     </div>
 
                 </div>
@@ -457,7 +455,7 @@ export default async function HomePage({ searchParams }: { searchParams?: { tena
                                                 <s className="text-xs text-gray-400 font-normal ml-1.5">₹{service.originalPrice}</s>
                                             </span>
                                         </div>
-                                        <Link href={`${buildUrl('service')}/${service.id}`} className="bg-[#1B2B4B] hover:bg-[#2B4080] text-white px-5 py-2.5 rounded-xl text-xs font-black transition-all active:scale-95">
+                                        <Link href={`/services/${service.slug}`} className="bg-[#1B2B4B] hover:bg-[#2B4080] text-white px-5 py-2.5 rounded-xl text-xs font-black transition-all active:scale-95">
                                             Book Now
                                         </Link>
                                     </div>

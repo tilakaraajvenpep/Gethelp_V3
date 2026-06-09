@@ -614,9 +614,10 @@ class BookingController {
                 return;
             }
 
-            // Default to some coordinates if not provided (should be handled better in production)
-            const latitude = lat ? parseFloat(lat as string) : 19.0760;
-            const longitude = lng ? parseFloat(lng as string) : 72.8777;
+            const parsedLat = lat ? parseFloat(lat as string) : NaN;
+            const parsedLng = lng ? parseFloat(lng as string) : NaN;
+            const latitude = isNaN(parsedLat) ? null : parsedLat;
+            const longitude = isNaN(parsedLng) ? null : parsedLng;
 
             const matches = await TechnicianMatchingService.findAvailableTechnicians(
                 (req as any).tenantId,
@@ -691,8 +692,10 @@ class BookingController {
                 return;
             }
 
-            const latitude = lat ? parseFloat(lat as string) : 19.0760;
-            const longitude = lng ? parseFloat(lng as string) : 72.8777;
+            const parsedLat = lat ? parseFloat(lat as string) : NaN;
+            const parsedLng = lng ? parseFloat(lng as string) : NaN;
+            const latitude = isNaN(parsedLat) ? null : parsedLat;
+            const longitude = isNaN(parsedLng) ? null : parsedLng;
 
             // Load strictly validated selected addons
             const addonIdList = addonIds ? (addonIds as string).split(',') : [];
@@ -1557,8 +1560,8 @@ class BookingController {
                 // If no technician is assigned yet, check if at least one technician matches 
                 // and is available (shifts, capacity, conflicts, coordinates) for each slot.
                 const slots: any[] = [];
-                const serviceLatitude = booking.serviceLatitude || 19.0760;
-                const serviceLongitude = booking.serviceLongitude || 72.8777;
+                const serviceLatitude = booking.serviceLatitude !== null ? Number(booking.serviceLatitude) : null;
+                const serviceLongitude = booking.serviceLongitude !== null ? Number(booking.serviceLongitude) : null;
 
                 await Promise.all(
                     hours.map(async (time) => {

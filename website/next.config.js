@@ -23,6 +23,20 @@ const nextConfig = {
             },
         ]
     },
+    async redirects() {
+        return [
+            {
+                source: '/bookings/new/:serviceId',
+                destination: '/book?serviceId=:serviceId',
+                permanent: false,
+            },
+            {
+                source: '/bookings/new',
+                destination: '/book',
+                permanent: false,
+            },
+        ]
+    },
 }
 
 module.exports = nextConfig

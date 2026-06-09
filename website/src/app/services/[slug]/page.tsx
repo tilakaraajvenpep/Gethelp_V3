@@ -1,15 +1,15 @@
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { ArrowLeft, Clock, MapPin, IndianRupee, Sparkles, CheckCircle } from 'lucide-react';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import ServiceDetailBooking from '../../../components/service/ServiceDetailBooking';
 
 import { getTenantSlugServer } from '../../../utils/tenantServer';
 
-async function getService(id: string, tenantId: string) {
+async function getService(slug: string, tenantId: string) {
     try {
-        const res = await fetch(`http://localhost:3000/api/v1/services/${id}`, {
+        const res = await fetch(`http://localhost:3000/api/v1/services/${slug}`, {
             headers: {
                 'x-tenant-id': tenantId,
                 'x-api-key': 'sk_test_key'
@@ -29,9 +29,9 @@ async function getService(id: string, tenantId: string) {
     }
 }
 
-export default async function ServiceDetailsPage({ params }: { params: { id: string } }) {
+export default async function ServiceDetailsPage({ params }: { params: { slug: string } }) {
     const tenantSlug = getTenantSlugServer();
-    const service = await getService(params.id, tenantSlug);
+    const service = await getService(params.slug, tenantSlug);
 
     const cookieStore = cookies();
     const userId = cookieStore.get('customer-id')?.value || '';
@@ -44,6 +44,10 @@ export default async function ServiceDetailsPage({ params }: { params: { id: str
 
     if (!service) {
         notFound();
+    }
+
+    if (params.slug !== service.slug) {
+        redirect(`/services/${service.slug}`);
     }
 
     return (

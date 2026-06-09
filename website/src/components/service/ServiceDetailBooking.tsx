@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { IndianRupee, Clock, CheckCircle } from 'lucide-react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useBookingStore } from '../../store/useBookingStore';
 
 interface ServiceDetailBookingProps {
     serviceId: string;
@@ -42,6 +44,9 @@ export default function ServiceDetailBooking({ serviceId, basePrice, baseDuratio
         }
         return `${mins} min${mins > 1 ? 's' : ''}`;
     };
+
+    const router = useRouter();
+    const { setSelectedService, setSelectedAddons } = useBookingStore();
 
     return (
         <div className="p-8 sm:p-12 bg-white">
@@ -130,12 +135,16 @@ export default function ServiceDetailBooking({ serviceId, basePrice, baseDuratio
                         <p className="text-xs text-gray-500 uppercase tracking-wider font-bold">Total Price</p>
                         <p className="text-3xl font-black text-slate-900">₹{totalPrice}</p>
                     </div>
-                    <Link 
-                        href={`/bookings/new/${serviceId}${selectedAddonIds.length > 0 ? `?addons=${selectedAddonIds.join(',')}` : ''}`}
-                        className="w-full sm:w-auto btn-primary py-4 px-12 text-lg font-bold rounded-xl text-center shadow-lg shadow-[#6C63FF]/20 hover:shadow-[#6C63FF]/40 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+                    <button 
+                        onClick={() => {
+                            setSelectedService(serviceId);
+                            setSelectedAddons(selectedAddonIds);
+                            router.push('/book');
+                        }}
+                        className="w-full sm:w-auto btn-primary py-4 px-12 text-lg font-bold rounded-xl text-center shadow-lg shadow-[#6C63FF]/20 hover:shadow-[#6C63FF]/40 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer border-none"
                     >
                         Book Now
-                    </Link>
+                    </button>
                 </div>
             </div>
         </div>

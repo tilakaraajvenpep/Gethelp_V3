@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
+import { useBookingStore } from '../store/useBookingStore';
 
 interface Category {
     name: string;
@@ -19,25 +20,17 @@ export default function HeroSearchBar({ categories }: HeroSearchBarProps) {
     const [selectedCategory, setSelectedCategory] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
 
+    const { setFilters } = useBookingStore();
+
     const handleSearch = (e: React.FormEvent) => {
         e.preventDefault();
         
-        let url = '/services';
-        const params = new URLSearchParams();
+        setFilters(
+            selectedCategory && selectedCategory !== 'all' ? selectedCategory : null,
+            searchQuery.trim()
+        );
         
-        if (selectedCategory && selectedCategory !== 'all') {
-            params.append('category', selectedCategory);
-        }
-        if (searchQuery.trim()) {
-            params.append('search', searchQuery.trim());
-        }
-        
-        const queryString = params.toString();
-        if (queryString) {
-            url += `?${queryString}`;
-        }
-        
-        router.push(url);
+        router.push('/services');
     };
 
     return (

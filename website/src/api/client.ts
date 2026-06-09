@@ -1,5 +1,4 @@
 import axios from 'axios'
-import { useCustomerAuthStore } from '../hooks/useCustomerAuth'
 import { getTenantSlugClient } from '../utils/tenantClient'
 import { getTenantFromHost } from '../utils/tenantResolver'
 
@@ -10,6 +9,12 @@ export const setCsrfToken = (token: string | null) => {
 }
 
 export const getCsrfToken = () => csrfToken
+
+let onUnauthorized: (() => void) | null = null
+
+export const setOnUnauthorized = (callback: () => void) => {
+    onUnauthorized = callback
+}
 
 const api = axios.create({
     baseURL: '/api/v1',
@@ -73,7 +78,9 @@ api.interceptors.response.use(
             ) {
                 setCsrfToken(null)
                 // Clear state directly — don't call logout() which re-triggers /auth/logout → 401 loop
-                useCustomerAuthStore.setState({ customer: null, isAuthenticated: false, isInitialized: true })
+                if (onUnauthorized) {
+                    onUnauthorized()
+                }
                 return Promise.reject(error)
             }
 
@@ -115,7 +122,9 @@ api.interceptors.response.use(
                 isRefreshing = false
                 setCsrfToken(null)
                 // Clear state directly — don't call logout() which re-triggers /auth/logout → 401 loop
-                useCustomerAuthStore.setState({ customer: null, isAuthenticated: false, isInitialized: true })
+                if (onUnauthorized) {
+                    onUnauthorized()
+                }
                 return Promise.reject(refreshError)
             }
         }

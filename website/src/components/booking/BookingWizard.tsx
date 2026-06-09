@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useCustomerAuth } from '../../hooks/useCustomerAuth';
 import { Calendar, Clock, MapPin, CheckCircle, ArrowRight, ArrowLeft, Loader2, User, Sparkles } from 'lucide-react';
 import api from '../../api/client';
+import { useBookingStore } from '../../store/useBookingStore';
 
 interface BookingWizardProps {
     serviceId: string;
@@ -306,7 +307,7 @@ export default function BookingWizard({ serviceId, serviceName, basePrice, baseD
 
     async function handleSubmit() {
         if (!isAuthenticated) {
-            router.push(`/login?redirect=/bookings/new/${serviceId}`);
+            router.push('/login?redirect=/book');
             return;
         }
 
@@ -737,10 +738,16 @@ export default function BookingWizard({ serviceId, serviceName, basePrice, baseD
                         </div>
 
                         <button 
-                            onClick={() => router.push('/bookings')}
-                            className="w-full btn-primary py-4 rounded-2xl font-bold text-white shadow-lg shadow-[#6C63FF]/20 hover:shadow-[#6C63FF]/40 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer"
+                            onClick={() => {
+                                if (createdBooking) {
+                                    useBookingStore.getState().setActiveBooking(createdBooking.id);
+                                }
+                                useBookingStore.getState().clearBookingState();
+                                router.push('/status');
+                            }}
+                            className="w-full btn-primary py-4 rounded-2xl font-bold text-white shadow-lg shadow-[#6C63FF]/20 hover:shadow-[#6C63FF]/40 hover:scale-[1.02] active:scale-[0.98] transition-all cursor-pointer border-none"
                         >
-                            View All Bookings
+                            Track Booking Progress
                         </button>
                     </div>
                 </div>

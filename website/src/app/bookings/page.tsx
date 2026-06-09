@@ -6,6 +6,8 @@ import { Calendar, Clock, User, RefreshCw, ChevronRight, AlertTriangle, ChevronD
 import { useCustomerAuth } from '../../hooks/useCustomerAuth';
 import { useTenantUrl } from '../../hooks/useTenantUrl';
 import { useAlert } from '@/hooks/useAlert';
+import { useRouter } from 'next/navigation';
+import { useBookingStore } from '../../store/useBookingStore';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'http://localhost:3000';
 
@@ -147,6 +149,8 @@ export default function BookingsPage() {
         return styles[status] || 'bg-white/5 text-gray-400 border-white/10';
     };
 
+    const router = useRouter();
+
     if (loading) return (
         <div className="min-h-[60vh] flex flex-col items-center justify-center space-y-4">
             <div className="w-12 h-12 border-4 border-[#6C63FF] border-t-transparent rounded-full animate-spin"></div>
@@ -277,12 +281,15 @@ export default function BookingsPage() {
                                             <div className="flex flex-col mt-4 pt-4 border-t border-gray-100 gap-3">
                                                 <div className="text-2xl font-black text-gray-900">₹{booking.totalAmount}</div>
                                                 <div className="flex items-center justify-between mt-2">
-                                                    <Link
-                                                        href={`${url('status')}?id=${booking.id}`}
-                                                        className="flex items-center gap-1.5 text-indigo-600 text-sm font-black hover:text-indigo-800 transition-all bg-indigo-50 hover:bg-indigo-100/80 px-5 py-2.5 rounded-xl border border-indigo-100 shadow-sm ml-auto"
+                                                    <button
+                                                        onClick={() => {
+                                                            useBookingStore.getState().setActiveBooking(booking.id);
+                                                            router.push('/status');
+                                                        }}
+                                                        className="flex items-center gap-1.5 text-indigo-600 text-sm font-black hover:text-indigo-800 transition-all bg-indigo-50 hover:bg-indigo-100/80 px-5 py-2.5 rounded-xl border border-indigo-100 shadow-sm ml-auto cursor-pointer border-none"
                                                     >
                                                         Details <ChevronRight className="w-4 h-4" />
-                                                    </Link>
+                                                    </button>
                                                 </div>
                                             </div>
                                         </div>

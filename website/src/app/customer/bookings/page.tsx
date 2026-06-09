@@ -7,6 +7,7 @@ import { useCustomerAuth } from '@/hooks/useCustomerAuth';
 import { useTenantUrl } from '@/hooks/useTenantUrl';
 import { Calendar, Clock, User, RefreshCw, ChevronRight, Wifi } from 'lucide-react';
 import { useAlert } from '@/hooks/useAlert';
+import { useBookingStore } from '../../../store/useBookingStore';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL?.replace('/api/v1', '') || 'http://localhost:3000';
 
@@ -342,12 +343,15 @@ export default function CustomerBookingsPage() {
                                         <div className="flex flex-col mt-4 pt-4 border-t border-gray-100 gap-3">
                                             <div className="text-2xl font-black text-gray-900">₹{booking.totalAmount}</div>
                                             <div className="flex items-center justify-between mt-2">
-                                                 <Link 
-                                                     href={`${url('status')}?id=${booking.id}`}
-                                                     className="flex items-center gap-1.5 text-indigo-600 text-sm font-black hover:text-indigo-800 transition-all bg-indigo-50 hover:bg-indigo-100/80 px-5 py-2.5 rounded-xl border border-indigo-100 shadow-sm ml-auto"
-                                                 >
-                                                     Details <ChevronRight className="w-4 h-4" />
-                                                 </Link>
+                                                  <button 
+                                                      onClick={() => {
+                                                          useBookingStore.getState().setActiveBooking(booking.id);
+                                                          router.push('/status');
+                                                      }}
+                                                      className="flex items-center gap-1.5 text-indigo-600 text-sm font-black hover:text-indigo-800 transition-all bg-indigo-50 hover:bg-indigo-100/80 px-5 py-2.5 rounded-xl border border-indigo-100 shadow-sm ml-auto cursor-pointer border-none"
+                                                  >
+                                                      Details <ChevronRight className="w-4 h-4" />
+                                                  </button>
                                              </div>
                                          </div>
                                      </div>

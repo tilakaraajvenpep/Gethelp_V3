@@ -3,8 +3,9 @@ import { authenticateApiKey } from '../middleware/auth';
 import { tenantMiddleware } from '../middleware/tenant';
 import { db } from '../db';
 import { service as serviceTable, addon as addonTable } from '../db/schema';
-import { eq, asc } from 'drizzle-orm';
+import { eq, or, asc } from 'drizzle-orm';
 import BookingController from '../controllers/BookingController';
+import logger from '../config/logger';
 
 const router = Router();
 
@@ -62,8 +63,15 @@ router.get('/:id/slots-availability', BookingController.getServiceSlotsAvailabil
  */
 router.get('/:id', async (req, res) => {
     try {
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(req.params.id);
+        const condition = isUuid
+            ? or(eq(serviceTable.id, req.params.id), eq(serviceTable.slug, req.params.id))
+            : eq(serviceTable.slug, req.params.id);
+
+        logger.info(`[GET /services/:id] input: ${req.params.id}, isUuid: ${isUuid}, tenant: ${(req as any).tenant?.slug}`);
+
         const service = await db.query.service.findFirst({
-            where: eq(serviceTable.id, req.params.id),
+            where: condition,
             with: {
                 category: true,
                 addons: {
@@ -71,6 +79,8 @@ router.get('/:id', async (req, res) => {
                 },
             },
         });
+
+        logger.info(`[GET /services/:id] query result: ${service ? JSON.stringify({ id: service.id, name: service.name, slug: service.slug }) : 'null'}`);
 
         if (!service) {
             res.status(404).json({
@@ -85,6 +95,7 @@ router.get('/:id', async (req, res) => {
             data: service,
         });
     } catch (error: any) {
+        logger.error(`[GET /services/:id] error: ${error.message}`);
         res.status(500).json({
             success: false,
             error: error.message,

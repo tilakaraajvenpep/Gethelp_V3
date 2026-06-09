@@ -1,6 +1,7 @@
 'use client'
 
 import { create } from 'zustand'
+import api, { setCsrfToken, setOnUnauthorized } from '../api/client'
 
 interface Customer {
     id: string
@@ -27,19 +28,16 @@ export const useCustomerAuthStore = create<CustomerAuthState>()((set) => ({
     login: (customer) => set({ customer, isAuthenticated: true }),
     logout: async () => {
         try {
-            const api = (await import('../api/client')).default
             await api.post('/auth/logout')
         } catch (e) {
             // Ignore logout error
         }
-        const { setCsrfToken } = await import('../api/client')
         setCsrfToken(null)
         set({ customer: null, isAuthenticated: false })
     },
     updateCustomer: (customer) => set({ customer }),
     initializeAuth: async () => {
         try {
-            const api = (await import('../api/client')).default
             const res = await api.get('/auth/me')
             if (res.data?.success && res.data?.data?.user) {
                 const user = res.data.data.user;
@@ -50,7 +48,6 @@ export const useCustomerAuthStore = create<CustomerAuthState>()((set) => ({
                 try {
                     const csrfRes = await api.get('/auth/csrf-token')
                     if (csrfRes.data?.success && csrfRes.data?.csrfToken) {
-                        const { setCsrfToken } = await import('../api/client')
                         setCsrfToken(csrfRes.data.csrfToken)
                     }
                 } catch (csrfErr) {
@@ -65,6 +62,11 @@ export const useCustomerAuthStore = create<CustomerAuthState>()((set) => ({
         }
     }
 }))
+
+// Register callback to clear auth state and mark initialized when API calls return 401
+setOnUnauthorized(() => {
+    useCustomerAuthStore.setState({ customer: null, isAuthenticated: false, isInitialized: true })
+})
 
 export const useCustomerAuth = () => {
     const { isAuthenticated, customer, isInitialized, login, logout, updateCustomer, initializeAuth } = useCustomerAuthStore()
