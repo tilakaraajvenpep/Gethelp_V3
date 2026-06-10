@@ -1,0 +1,10 @@
+feat: Add Razorpay payment service integration
+
+- PaymentService.ts: Create Razorpay payment link with E.164 phone sanitization
+- PaymentService.ts: Record offline payments (CASH, UPI) directly as SUCCESS
+- PaymentService.ts: Webhook handler to confirm booking on payment_link.paid
+- PaymentService.ts: Idempotent technician payout creation after payment
+- payment.routes.ts: POST /create-link and POST /record-offline API endpoints
+- booking-status/[id]/page.tsx: Razorpay callback landing page for Next.js frontend
+- BookingWizard.tsx: Fixed date picker dependency loop causing infinite slot refetch
+- payment-service-package/: Standalone package for manager integration with README

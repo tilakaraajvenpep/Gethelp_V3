@@ -1,0 +1,147 @@
+# Dynamic Travel & Centralized Event-Based Scheduling Engine (Option 3)
+
+This updated plan outlines an enterprise-grade, location-aware scheduling and routing architecture. It incorporates critical improvements for performance, safety, and operational realities.
+
+---
+
+## 🏛️ Centralized Architecture: `TravelAvailabilityEngine`
+
+To ensure absolute consistency across the platform, both **Candidate Searching** (`CandidateFinder`), **Slot Calculation** (`SlotGenerator`), and **Conflict Checking** (`ConflictValidator`) will delegate scheduling rules to a unified **`TravelAvailabilityEngine`**. This guarantees that any slot displayed on the frontend is 100% valid during actual booking assignment.
+
+```mermaid
+graph TD
+    A[Client Request] --> B[BookingWizard]
+    B -->|GET slots| C[SlotGenerator]
+    B -->|POST booking| D[CandidateFinder]
+    C -->|Invokes| E[TravelAvailabilityEngine]
+    D -->|Invokes| E
+    E -->|1. Radius Gate| F[Exclude Out-of-Radius]
+    E -->|2. Precedence Gate| G[Apply Priority Rules]
+    E -->|3. Event-to-Event Rule| H[Validate Timing Timeline]
+    E -->|4. Transit Cache| I[Fast Math Lookup]
+```
+
+---
+
+## 🚀 The 9 Critical Improvements & Refinements
+
+### 1. Geocoding Separation (Zero Nominatim Overhead in Slot Checks)
+*   **Problem**: Calling geocoding services (e.g., Nominatim) on every slot check introduces severe latency, external API dependency, and rate-limiting failures.
+*   **Solution**: Geocode exactly **once** when the address is inputted or saved, and store the coordinates.
+    *   *Step 2 of Wizard*: When the user enters their address, the frontend geocodes it immediately and saves the `latitude` and `longitude` dynamically to the session/address record.
+    *   *Slot Check / Booking*: Slot calculations retrieve these pre-saved coordinates from the database. Zero external API calls are made during slot generation, preserving sub-second response times.
+
+### 2. Intelligent Scheduling Location Hierarchy (For Scheduled/Future Bookings)
+To prevent stale GPS updates (like a technician opening their app at a tea shop or gas station and then going home/turning off GPS) from corrupting future schedule slots, **Live GPS coordinates are reserved strictly for same-day emergency dispatch**. 
+For future scheduled bookings, the starting origin of any event is determined using this reliable location hierarchy:
+1.  **Previous Event Location**: Coordinates of the event immediately preceding the requested slot on the scheduled day.
+2.  **Last Completed Booking Location**: Coordinates of the last completed job on that day if preceding events are transient.
+3.  **Technician Home Location (Fallback)**: Stored coordinates in the `Technician` record.
+
+### 3. Traffic & Winding Road Multiplier
+Straight-line distance (Haversine) underestimates travel distance and times in busy urban centers (e.g., Chennai, Mumbai, Bangalore).
+*   **Road Multiplier**: We apply a **`1.4x`** winding road factor to estimate actual driving distance:
+    $$\text{Estimated Driving Distance} = \text{Haversine Distance (km)} \times 1.4$$
+*   **Transit Calculation**: Speed averages `30 km/h` (`2 minutes per kilometer`) in urban routes:
+    $$\text{Transit Time (mins)} = \max\left(10, \text{Math.round}\left(\frac{\text{Estimated Driving Distance}}{30 \text{ km/h}} \times 60\right)\right)$$
+
+### 4. Unified Event-to-Event Scheduling Rule
+Rather than treating bookings, leaves, permissions, and shifts as different logic cases, everything is unified into a single class: **`CalendarEvent`**.
+
+```typescript
+export interface CalendarEvent {
+    id: string;
+    type: 'BOOKING' | 'LEAVE' | 'PERMISSION' | 'SHIFT_START' | 'SHIFT_END';
+    startTime: Date;
+    endTime: Date;
+    latitude: number;
+    longitude: number;
+}
+```
+
+#### The Unified Booking & Travel Validation Rule:
+For any requested slot interval starting at `RequestedStart` at client coordinates `[ClientLat, ClientLng]`:
+1.  **Preceding Event Check (Travel To)**: Find the preceding calendar event (`PreviousEvent`). Calculate the dynamic transit time `TransitTo` from `PreviousEvent` coordinates to `Client` coordinates.
+    $$\text{PreviousEvent.EndTime} + \text{TransitTo} \le \text{RequestedStart}$$
+2.  **Succeeding Event Check (Travel From)**: Find the succeeding calendar event (`NextEvent`). Calculate the dynamic transit time `TransitFrom` from `Client` coordinates to `NextEvent` coordinates.
+    $$\text{RequestedStart} + \text{ServiceDuration} + \text{TransitFrom} \le \text{NextEvent.StartTime}$$
+    *(Note: ServiceDuration represents the full base duration of the service plus any selected safety buffer).*
+
+---
+
+### 5. Explicit Calendar Event Priority (Precedence Rules)
+When multiple scheduling items or blocks overlap, the scheduling engine resolves conflicts using an explicit, top-down priority hierarchy:
+$$\text{LEAVE} \quad > \quad \text{PERMISSION} \quad > \quad \text{BOOKING} \quad > \quad \text{SHIFT}$$
+
+*   **Priority 1: LEAVE (Absolute Override)**: If a `LEAVE` event is active, it strictly overrides everything else. The technician is entirely unavailable. Overlapping bookings trigger instant re-allocations or conflict flags.
+*   **Priority 2: PERMISSION (Approved Personal Time-Off)**: Overrides `BOOKING` and `SHIFT` blocks. Technicians cannot receive new bookings during an approved permission window.
+*   **Priority 3: BOOKING (Active Job Reservation)**: Overrides the basic `SHIFT` background. Once a customer books a slot, it locks that block of time.
+*   **Priority 4: SHIFT (Shift Bound Envelope)**: Defines the baseline working hour availability (the physical time shift of the technician).
+
+If a newly requested booking overlaps with a higher-priority event (like an approved `PERMISSION` or `LEAVE`), it is rejected immediately before running transit calculations.
+
+---
+
+### 6. Service-Area Based Radius Verification
+Evaluating radius constraints strictly from the technician's home location can incorrectly reject valid jobs if the technician is already working in the customer's area.
+*   **Solution**: Radius check is evaluated dynamically from the **Active Location** at that scheduled hour (i.e. the `PreviousEvent` location). Only if they are starting their shift from home does the system evaluate distance from the technician's home coordinate:
+    $$\text{Haversine Distance (Active Location } \rightarrow \text{ Customer)} \le \text{Technician.serviceRadius}$$
+    If the job location is outside this active coverage boundary, the technician is filtered out.
+
+### 7. Cache Key Rounding for High Hit Rates
+GPS drift and coordinate floating precision can create thousands of duplicate cache keys for almost identical locations (e.g. `19.076001` vs `19.076002`).
+*   **Solution**: Round all latitudes and longitudes to exactly **5 decimal places** (which represents ~1.1m physical accuracy, preserving coordinate integrity while merging close coordinates) before generating the cache lookup key:
+    *   *Key format*: `round(lat1, 5):round(lng1, 5):round(lat2, 5):round(lng2, 5)`
+*   **Cache Expiration**: `30 minutes`.
+
+### 8. Graceful Fallback Travel Buffer
+If database coordinates are missing (due to incomplete technician profiles, geocoding downtime, or imported legacy records), the scheduling engine will gracefully fallback to a standard **30-minute travel buffer** to keep operations running rather than failing:
+*   `if (coordinates_missing) TransitTime = 30 minutes`
+
+### 9. Segregated Emergency Dispatch Workflow
+Emergency / immediate bookings bypass the standard `Event-to-Event` timeline and future calendar logic:
+*   **Emergency Check**: Calculates transit time using **Live GPS Coordinates** (or Home location if GPS is stale/offline) directly to the target client.
+*   If $\text{Transit Time} > \text{Time Available}$, the technician is automatically excluded.
+
+---
+
+## 🛠️ Proposed File Modifications
+
+### 1. Centalized Travel Availability Engine
+#### [NEW] [TravelAvailabilityEngine.ts](file:///c:/nitesh_n/Project/Newgethelp/GetHelp/backend/src/engines/technician-allocation/schedulers/TravelAvailabilityEngine.ts)
+*   Implements coordinate rounding (5 decimals), winding multipliers, and fallback buffers.
+*   Houses the in-memory coordinate cache.
+*   Implements the precedence priority rules hierarchy logic.
+*   Implements the **Unified Event-to-Event** timeline validator.
+
+### 2. Update Scheduling Candidates
+#### [MODIFY] [CandidateFinder.ts](file:///c:/nitesh_n/Project/Newgethelp/GetHelp/backend/src/engines/technician-allocation/utils/CandidateFinder.ts)
+*   Delegate the availability checks, distance calculations, and shift timing blocks to `TravelAvailabilityEngine`.
+*   Inject the `serviceRadius` pre-exclusion gate.
+
+### 3. Update Conflict Validation
+#### [MODIFY] [ConflictValidator.ts](file:///c:/nitesh_n/Project/Newgethelp/GetHelp/backend/src/engines/technician-allocation/validators/ConflictValidator.ts)
+*   Delegate overlap/transit checks to the centralized engine.
+
+---
+
+## 🧪 Verification Plan & Test Cases
+
+We will write a comprehensive test suite in `TravelAvailabilityEngine.test.ts` verifying:
+1.  **Precedence Priority Hierarchy**:
+    *   Register a `PERMISSION` block from 09:00 to 10:00, and a booking request from 09:30 to 11:00. Assert the booking is **rejected** because the permission has higher priority precedence than the booking block.
+2.  **Leave and Event Integration**:
+    *   Preceding leave ends at 10:20 AM. Target job at 10:30 AM requires 20 mins travel. Assert slot is **unavailable**.
+3.  **Service Radius Gate**:
+    *   Job is 15 km away from home, but technician's previous booking is just 2 km away. Assert technician is **available** (radius check passes based on active area).
+4.  **Graceful Fallback**:
+    *   Run lookups with missing coordinates and assert the system successfully falls back to a 30-minute buffer and remains operational.
+
+### 5. Marketplace Multi-Technician Capacity Test (Critical Marketplace Check)
+*   **Scenario**:
+    *   **Technician A**: Has a `LEAVE` or `PERMISSION` block covering the requested slot.
+    *   **Technician B**: Is located too far away (outside service radius boundary).
+    *   **Technician C**: Available and within radius.
+*   **Assertion**:
+    *   Verify that the time slot remains **visible/available** to the customer on the booking calendar.
+    *   Verify that `CandidateFinder` accurately selects and prioritizes **Technician C** for the assignment.

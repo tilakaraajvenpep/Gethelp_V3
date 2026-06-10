@@ -1,0 +1,41 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-navy: #0A0F1E;
+    --color-violet: #6C63FF;
+    --color-coral: #FF6B6B;
+  }
+  
+  body {
+    @apply bg-gray-50 text-gray-900;
+  }
+}
+
+@layer components {
+  .glass-card {
+    @apply bg-white/90 backdrop-blur-md border border-gray-100 shadow-sm rounded-2xl;
+  }
+  
+  .glass-nav {
+    @apply bg-white/80 backdrop-blur-xl border-b border-gray-200/50 sticky top-0 z-50;
+  }
+  
+  .btn-primary {
+    @apply bg-[#6C63FF] hover:bg-[#5b54e5] text-white px-6 py-3 rounded-xl font-medium transition-all shadow-lg shadow-[#6C63FF]/30 active:scale-95;
+  }
+  
+  .gradient-text {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-[#6C63FF] to-[#FF6B6B];
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+}

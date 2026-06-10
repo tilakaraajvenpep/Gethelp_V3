@@ -1,0 +1,109 @@
+# ==============================================================================
+# GetHelp - Root .gitignore
+# Consolidates ignore rules for all apps: backend, website, admin, technician
+# ==============================================================================
+
+# ─── AI Agent & Development Working Directories ──────────────────────────────
+brain/
+chrome-profile/
+
+# ─── OS-Generated Files ───────────────────────────────────────────────────────
+.DS_Store
+.DS_Store?
+._*
+Thumbs.db
+ehthumbs.db
+desktop.ini
+
+# ─── Logs & Debugging ─────────────────────────────────────────────────────────
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# Chrome browser logs/files from dev runs
+chrome-err.log
+chrome-out.log
+test-client-output.txt
+test-client-output-ansi.txt
+build_output.txt
+
+# ─── IDEs, Editors & Tooling ──────────────────────────────────────────────────
+.idea/
+.vscode/
+# Keep VS Code extension recommendations but ignore other workspace settings
+!.vscode/extensions.json
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+*.swp
+*.swo
+*~
+.project
+.classpath
+.settings/
+.project.json
+.vscode-test/
+*.sublime-project
+*.sublime-workspace
+
+# ─── Node.js & Dependencies ───────────────────────────────────────────────────
+node_modules/
+jspm_packages/
+
+# ─── Build & Bundler Outputs ──────────────────────────────────────────────────
+dist/
+dist-ssr/
+build/
+out/
+.next/
+.nuxt/
+.cache/
+.parcel-cache/
+.turbo/
+.vercel/
+.npm/
+tsconfig.tsbuildinfo
+
+# ─── Environment & Secrets ────────────────────────────────────────────────────
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+.env.*.local
+*.env
+# (Ensure you do NOT ignore .env.example files as they are meant to be committed)
+!.env.example
+!.env.example.*
+
+# ─── Testing & Coverage ───────────────────────────────────────────────────────
+coverage/
+.nyc_output/
+.playwright/
+html-report/
+playwright-report/
+test-results/
+
+# ─── Database & ORM Specifics ─────────────────────────────────────────────────
+prisma/migrations/
+# Database local dumps and backups
+*.db
+*.db-journal
+*.sqlite
+backups/
+
+# ─── Local File Uploads / Storage ──────────────────────────────────────────────
+# Storage for uploaded files (used in backend for user avatars, photos, etc.)
+backend/uploads/
+uploads/
+
+# ─── Temporary Files ──────────────────────────────────────────────────────────
+tmp/
+temp/
+*.tmp

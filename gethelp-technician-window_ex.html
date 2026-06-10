@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GetHelp – Technician</title>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --brand: #1A56FF;
+    --brand-dark: #1040CC;
+    --brand-light: #EEF3FF;
+    --success: #12B76A;
+    --success-bg: #ECFDF5;
+    --warning: #F59E0B;
+    --warning-bg: #FFFBEB;
+    --danger: #EF4444;
+    --danger-bg: #FEF2F2;
+    --ink: #0F172A;
+    --ink-2: #334155;
+    --ink-3: #64748B;
+    --ink-4: #94A3B8;
+    --surface: #F8FAFC;
+    --card: #FFFFFF;
+    --border: #E2E8F0;
+    --border-light: #F1F5F9;
+    --font-display: 'Geist', system-ui, sans-serif;
+    --font-body: 'Geist', system-ui, sans-serif;
+    --r-sm: 10px;
+    --r-md: 14px;
+    --r-lg: 20px;
+    --r-xl: 28px;
+    --r-full: 999px;
+  }
+
+  body {
+    font-family: var(--font-body);
+    background: #E8EEFF;
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+  }
+
+  /* Phone shell */
+  .phone {
+    width: 390px;
+    height: 820px;
+    background: var(--surface);
+    border-radius: 44px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 10px #fff,
+      0 0 0 11px #dde2f0,
+      0 40px 100px rgba(26,86,255,0.2),
+      0 20px 40px rgba(0,0,0,0.12);
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+
+  /* Status bar */
+  .statusbar {
+    background: #fff;
+    padding: 14px 28px 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .statusbar-time { font-size: 13px; font-weight: 500; color: var(--ink); }
+  .statusbar-icons { display: flex; align-items: center; gap: 6px; }
+  .signal-bars { display: flex; align-items: flex-end; gap: 2px; }
+  .signal-bars span {
+    width: 3px; background: var(--ink); border-radius: 1px;
+    display: block;
+  }
+  .battery {
+    width: 22px; height: 11px; border: 1.5px solid var(--ink);
+    border-radius: 3px; position: relative;
+    display: flex; align-items: center; padding: 1.5px;
+  }
+  .battery::after {
+    content: ''; position: absolute; right: -4px; top: 50%;
+    transform: translateY(-50%);
+    width: 2.5px; height: 5px; background: var(--ink-3); border-radius: 1px;
+  }
+  .battery-fill { width: 70%; height: 100%; background: var(--ink); border-radius: 1px; }
+
+  /* App header */
+  .appbar {
+    background: #fff;
+    padding: 10px 24px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-light);
+    flex-shrink: 0;
+  }
+  .appbar-brand {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--brand);
+    margin-bottom: 2px;
+    font-weight: 500;
+  }
+  .appbar-title {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .notif-btn {
+    width: 40px; height: 40px;
+    background: var(--brand-light);
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    position: relative; cursor: pointer; border: none;
+  }
+  .notif-btn svg { stroke: var(--brand); }
+  .notif-dot {
+    position: absolute; top: 8px; right: 8px;
+    width: 8px; height: 8px;
+    background: var(--danger); border-radius: 50%;
+    border: 2px solid #fff;
+  }
+
+  /* Scrollable content */
+  .content {
+    flex: 1;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .content::-webkit-scrollbar { display: none; }
+
+  /* Tab panels */
+  .tab-panel { display: none; padding-bottom: 24px; }
+  .tab-panel.active { display: block; }
+
+  /* Bottom nav */
+  .bottomnav {
+    background: #fff;
+    border-top: 1px solid var(--border-light);
+    padding: 12px 8px 24px;
+    display: flex;
+    flex-shrink: 0;
+  }
+  .nav-item {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    padding: 6px 0;
+    position: relative;
+  }
+  .nav-icon { width: 22px; height: 22px; }
+  .nav-label {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--ink-4);
+    font-family: var(--font-body);
+    transition: color 0.2s;
+  }
+  .nav-item.active .nav-label { color: var(--brand); }
+  .nav-item.active svg { stroke: var(--brand); }
+  .nav-item svg { stroke: var(--ink-4); transition: stroke 0.2s; }
+  .nav-dot {
+    width: 4px; height: 4px;
+    background: var(--brand);
+    border-radius: 50%;
+    display: none;
+  }
+  .nav-item.active .nav-dot { display: block; }
+
+  /* ---- HOME TAB ---- */
+  .status-card {
+    margin: 16px;
+    background: var(--brand);
+    border-radius: var(--r-xl);
+    padding: 20px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    transition: background 0.4s;
+  }
+  .status-card.offline { background: #334155; }
+  .status-label { font-size: 11px; color: rgba(255,255,255,0.65); margin-bottom: 4px; }
+  .status-heading {
+    font-size: 17px; font-weight: 600; color: #fff;
+  }
+  .status-sub { font-size: 11px; color: rgba(255,255,255,0.55); margin-top: 3px; }
+  .toggle {
+    width: 52px; height: 28px;
+    background: rgba(255,255,255,0.25);
+    border-radius: var(--r-full);
+    border: none; cursor: pointer;
+    position: relative; transition: background 0.3s;
+    flex-shrink: 0;
+  }
+  .toggle.on { background: var(--success); }
+  .toggle::after {
+    content: '';
+    position: absolute; top: 3px; left: 3px;
+    width: 22px; height: 22px;
+    background: #fff; border-radius: 50%;
+    transition: transform 0.3s;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.2);
+  }
+  .toggle.on::after { transform: translateX(24px); }
+
+  .quick-stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    margin: 0 16px 16px;
+  }
+  .stat-tile {
+    background: var(--card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--r-lg);
+    padding: 14px 10px;
+    text-align: center;
+  }
+  .stat-emoji { font-size: 20px; margin-bottom: 6px; }
+  .stat-value {
+    font-size: 16px; font-weight: 700; color: var(--ink);
+  }
+  .stat-lbl { font-size: 10px; color: var(--ink-4); margin-top: 2px; }
+
+  .section-heading {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--ink-3);
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    padding: 0 16px;
+    margin-bottom: 10px;
+  }
+
+  .job-card {
+    background: var(--card);
+    border: 1px solid var(--border-light);
+    border-radius: var(--r-xl);
+    padding: 16px;
+    margin: 0 16px 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+  }
+  .job-header { display: flex; gap: 12px; }
+  .avatar {
+    width: 44px; height: 44px;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 14px; color: #fff;
+    flex-shrink: 0; letter-spacing: 0.5px;
+  }
+  .job-meta { flex: 1; min-width: 0; }
+  .job-name { font-weight: 700; font-size: 15px; color: var(--ink); }
+  .job-customer { font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+  .time-badge {
+    font-size: 11px; font-weight: 700;
+    background: var(--warning-bg); color: #92400E;
+    padding: 3px 10px; border-radius: 8px;
+    flex-shrink: 0; white-space: nowrap;
+    align-self: flex-start;
+  }
+  .job-addr {
+    display: flex; align-items: center; gap: 4px;
+    margin-top: 8px;
+    font-size: 11px; color: var(--ink-4);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .job-addr svg { flex-shrink: 0; }
+  .job-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .btn-nav {
+    flex: 1; background: var(--brand); color: #fff;
+    border: none; border-radius: 12px; padding: 10px;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    font-family: var(--font-body);
+    transition: background 0.2s;
+  }
+  .btn-nav:hover { background: var(--brand-dark); }
+  .btn-amt {
+    padding: 10px 16px;
+    background: var(--brand-light); color: var(--brand);
+    border: none; border-radius: 12px;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    font-family: var(--font-body);
+  }
+
+  .done-card {
+    background: var(--card); border: 1px solid var(--border-light);
+    border-radius: var(--r-lg); padding: 13px 16px;
+    margin: 0 16px 10px;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .done-info { flex: 1; }
+  .done-service { font-weight: 600; font-size: 14px; color: var(--ink); }
+  .done-meta { display: flex; align-items: center; gap: 6px; margin-top: 3px; }
+  .stars { display: flex; gap: 2px; }
+  .star { font-size: 11px; }
+  .done-customer { font-size: 11px; color: var(--ink-4); }
+  .done-amt { font-weight: 700; font-size: 15px; color: var(--success); }
+
+  /* ---- EARNINGS TAB ---- */
+  .earn-hero {
+    margin: 16px;
+    background: linear-gradient(135deg, #0F2D8A 0%, #1A56FF 60%, #4D7FFF 100%);
+    border-radius: var(--r-xl);
+    padding: 24px;
+  }
+  .earn-hero-label { font-size: 12px; color: rgba(255,255,255,0.65); margin-bottom: 4px; }
+  .earn-hero-amount {
+    font-size: 34px; font-weight: 700; color: #fff;
+  }
+  .earn-hero-sub { font-size: 12px; color: rgba(255,255,255,0.6); margin-top: 4px; }
+  .earn-mini-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 8px; margin-top: 18px; }
+  .earn-mini {
+    background: rgba(255,255,255,0.15);
+    border-radius: 12px; padding: 10px; text-align: center;
+  }
+  .earn-mini-val { font-size: 15px; font-weight: 700; color: #fff; }
+  .earn-mini-lbl { font-size: 10px; color: rgba(255,255,255,0.6); margin-top: 2px; }
+
+  .period-selector {
+    display: flex; background: var(--border-light);
+    border-radius: 12px; padding: 4px; margin: 0 16px 16px;
+  }
+  .period-btn {
+    flex: 1; padding: 8px;
+    background: transparent; border: none;
+    border-radius: 10px; font-size: 12px; font-weight: 600;
+    color: var(--ink-4); cursor: pointer;
+    font-family: var(--font-body);
+    transition: all 0.2s;
+  }
+  .period-btn.active {
+    background: #fff; color: var(--brand);
+    box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+  }
+
+  .chart-card {
+    background: var(--card); border: 1px solid var(--border-light);
+    border-radius: var(--r-xl); padding: 20px 16px;
+    margin: 0 16px 16px;
+  }
+  .chart-title { font-size: 13px; font-weight: 700; color: var(--ink); margin-bottom: 16px; }
+  .bar-chart { display: flex; align-items: flex-end; gap: 8px; height: 130px; }
+  .bar-col { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+  .bar-val { font-size: 9px; color: var(--brand); font-weight: 700; min-height: 12px; }
+  .bar {
+    width: 100%; border-radius: 6px 6px 0 0;
+    background: var(--brand-light);
+    transition: height 0.6s ease;
+    min-height: 4px;
+  }
+  .bar.today { background: var(--brand); }
+  .bar-day { font-size: 10px; color: var(--ink-4); font-weight: 500; }
+  .bar-col.today-col .bar-day { color: var(--brand); font-weight: 700; }
+
+  .payout-section { margin: 0 16px; }
+  .payout-card {
+    background: var(--card); border: 1px solid var(--border-light);
+    border-radius: var(--r-lg); padding: 14px 16px;
+    display: flex; align-items: center; gap: 14px;
+    margin-bottom: 10px;
+  }
+  .payout-icon { font-size: 22px; }
+  .payout-lbl { font-size: 12px; color: var(--ink-3); }
+  .payout-val { font-size: 15px; font-weight: 700; color: var(--ink); }
+  .payout-sub { font-size: 11px; color: var(--ink-4); margin-left: auto; text-align: right; }
+
+  /* ---- PROFILE TAB ---- */
+  .profile-hero { text-align: center; padding: 24px 20px 16px; }
+  .avatar-wrap { position: relative; display: inline-block; margin-bottom: 12px; }
+  .avatar-lg {
+    width: 88px; height: 88px; border-radius: 50%;
+    background: linear-gradient(135deg, #1A56FF, #6B9DFF);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 600; color: #fff;
+  }
+  .online-dot {
+    position: absolute; bottom: 5px; right: 5px;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--success); border: 3px solid var(--surface);
+  }
+  .profile-name {
+    font-size: 20px; font-weight: 700; color: var(--ink);
+  }
+  .profile-role { font-size: 13px; color: var(--ink-3); margin-top: 4px; }
+  .rating-row {
+    display: flex; align-items: center; justify-content: center;
+    gap: 4px; margin-top: 8px;
+  }
+  .rating-num { font-size: 13px; font-weight: 700; color: var(--ink); }
+  .rating-ct { font-size: 12px; color: var(--ink-4); }
+
+  .badges-row { display: flex; gap: 7px; padding: 0 16px; margin-bottom: 16px; flex-wrap: wrap; }
+  .badge {
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px 12px; border-radius: 9px;
+    font-size: 11px; font-weight: 700;
+  }
+  .badge-gold { background: #FEF9C3; color: #92400E; }
+  .badge-blue { background: #DBEAFE; color: #1E40AF; }
+  .badge-green { background: #DCFCE7; color: #166534; }
+
+  .profile-stats {
+    display: grid; grid-template-columns: repeat(3,1fr);
+    gap: 10px; margin: 0 16px 16px;
+  }
+  .pstat {
+    background: var(--brand-light); border-radius: 14px;
+    padding: 14px 8px; text-align: center;
+  }
+  .pstat-val { font-size: 18px; font-weight: 700; color: var(--brand); }
+  .pstat-lbl { font-size: 10px; color: var(--ink-4); margin-top: 3px; }
+
+  .avail-row {
+    background: var(--card); border: 1px solid var(--border-light);
+    border-radius: var(--r-lg); padding: 15px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+    margin: 0 16px 12px;
+  }
+  .avail-title { font-weight: 700; font-size: 14px; color: var(--ink); }
+  .avail-sub { font-size: 11px; color: var(--ink-4); margin-top: 2px; }
+
+  .skills-card {
+    background: var(--card); border: 1px solid var(--border-light);
+    border-radius: var(--r-lg); padding: 16px;
+    margin: 0 16px 12px;
+  }
+  .skills-title { font-weight: 700; font-size: 13px; color: var(--ink); margin-bottom: 10px; }
+  .skills-wrap { display: flex; flex-wrap: wrap; gap: 7px; }
+  .skill-tag {
+    background: var(--brand-light); color: var(--brand);
+    font-size: 11px; font-weight: 700;
+    padding: 5px 12px; border-radius: 8px;
+  }
+
+  .settings-card {
+    background: var(--card); border: 1px solid var(--border-light);
+    border-radius: var(--r-lg); overflow: hidden;
+    margin: 0 16px 12px;
+  }
+  .settings-row {
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-light);
+    cursor: pointer;
+  }
+  .settings-row:last-child { border-bottom: none; }
+  .settings-icon { font-size: 17px; }
+  .settings-label { flex: 1; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+  .settings-chev { color: var(--border); font-size: 16px; }
+
+  .signout-btn {
+    width: calc(100% - 32px); margin: 0 16px;
+    background: var(--danger-bg); color: var(--danger);
+    border: 1px solid #FECACA; border-radius: 14px;
+    padding: 13px; font-size: 13px; font-weight: 700;
+    cursor: pointer; font-family: var(--font-body);
+    transition: background 0.2s;
+  }
+  .signout-btn:hover { background: #FEE2E2; }
+
+  /* Animations */
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .tab-panel.active { animation: fadeIn 0.25s ease; }
+</style>
+</head>
+<body>
+
+<div class="phone">
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <span class="statusbar-time">9:41</span>
+    <div class="statusbar-icons">
+      <div class="signal-bars">
+        <span style="height:4px"></span>
+        <span style="height:7px"></span>
+        <span style="height:10px"></span>
+        <span style="height:13px"></span>
+      </div>
+      <svg width="15" height="12" viewBox="0 0 15 12" fill="#0F172A" opacity="0.8">
+        <path d="M7.5 2A9 9 0 0115 6a9 9 0 01-15 0A9 9 0 017.5 2z" opacity="0.25"/>
+        <path d="M7.5 5A5 5 0 0112 7.5a5 5 0 01-9 0A5 5 0 017.5 5z" opacity="0.6"/>
+        <circle cx="7.5" cy="8.5" r="1.8"/>
+      </svg>
+      <div class="battery">
+        <div class="battery-fill"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- App header -->
+  <div class="appbar">
+    <div>
+      <div class="appbar-brand">gethelp</div>
+      <div class="appbar-title" id="appbar-title">Good Morning, Ravi 👋</div>
+    </div>
+    <button class="notif-btn">
+      <svg width="18" height="18" fill="none" stroke-width="1.8" viewBox="0 0 24 24">
+        <path d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+      </svg>
+      <div class="notif-dot"></div>
+    </button>
+  </div>
+
+  <!-- Content -->
+  <div class="content">
+
+    <!-- HOME -->
+    <div class="tab-panel active" id="panel-home">
+      <div class="status-card on" id="status-card">
+        <div>
+          <div class="status-label">Current Status</div>
+          <div class="status-heading" id="status-heading">Online &amp; Available</div>
+          <div class="status-sub" id="status-sub">You'll receive new job requests</div>
+        </div>
+        <button class="toggle on" id="status-toggle" onclick="toggleOnline()"></button>
+      </div>
+
+      <div class="quick-stats">
+        <div class="stat-tile">
+          <div class="stat-emoji">💰</div>
+          <div class="stat-value">₹2,050</div>
+          <div class="stat-lbl">Today</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-emoji">✅</div>
+          <div class="stat-value">2</div>
+          <div class="stat-lbl">Jobs Done</div>
+        </div>
+        <div class="stat-tile">
+          <div class="stat-emoji">⭐</div>
+          <div class="stat-value">4.8</div>
+          <div class="stat-lbl">Rating</div>
+        </div>
+      </div>
+
+      <div class="section-heading">Upcoming Jobs</div>
+
+      <div class="job-card">
+        <div class="job-header">
+          <div class="avatar" style="background:#1A56FF">PS</div>
+          <div class="job-meta">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+              <div>
+                <div class="job-name">AC Repair</div>
+                <div class="job-customer">Priya Sharma</div>
+              </div>
+              <div class="time-badge">10:00 AM</div>
+            </div>
+            <div class="job-addr">
+              <svg width="12" height="12" fill="none" stroke="#94A3B8" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+              42 Anna Nagar, Chennai
+            </div>
+          </div>
+        </div>
+        <div class="job-actions">
+          <button class="btn-nav">Navigate</button>
+          <button class="btn-amt">₹850</button>
+        </div>
+      </div>
+
+      <div class="job-card">
+        <div class="job-header">
+          <div class="avatar" style="background:#7C3AED">RM</div>
+          <div class="job-meta">
+            <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px">
+              <div>
+                <div class="job-name">Electrical Wiring</div>
+                <div class="job-customer">Rahul Mehta</div>
+              </div>
+              <div class="time-badge">1:30 PM</div>
+            </div>
+            <div class="job-addr">
+              <svg width="12" height="12" fill="none" stroke="#94A3B8" stroke-width="1.5" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7z"/><circle cx="12" cy="9" r="2.5"/></svg>
+              7 Velachery Main Road
+            </div>
+          </div>
+        </div>
+        <div class="job-actions">
+          <button class="btn-nav">Navigate</button>
+          <button class="btn-amt">₹1,200</button>
+        </div>
+      </div>
+
+      <div class="section-heading" style="margin-top:8px">Completed Today</div>
+
+      <div class="done-card">
+        <div class="avatar" style="background:#12B76A;width:40px;height:40px;font-size:13px">AK</div>
+        <div class="done-info">
+          <div class="done-service">Plumbing Fix</div>
+          <div class="done-meta">
+            <div class="stars">
+              <span class="star">⭐</span><span class="star">⭐</span><span class="star">⭐</span><span class="star">⭐</span><span class="star">⭐</span>
+            </div>
+            <span class="done-customer">Anil Kumar</span>
+          </div>
+        </div>
+        <div class="done-amt">+₹600</div>
+      </div>
+
+      <div class="done-card">
+        <div class="avatar" style="background:#12B76A;width:40px;height:40px;font-size:13px">MI</div>
+        <div class="done-info">
+          <div class="done-service">Fan Installation</div>
+          <div class="done-meta">
+            <div class="stars">
+              <span class="star">⭐</span><span class="star">⭐</span><span class="star">⭐</span><span class="star">⭐</span>
+            </div>
+            <span class="done-customer">Meena Iyer</span>
+          </div>
+        </div>
+        <div class="done-amt">+₹450</div>
+      </div>
+    </div>
+
+    <!-- EARNINGS -->
+    <div class="tab-panel" id="panel-earnings">
+      <div class="earn-hero">
+        <div class="earn-hero-label">Total Earnings</div>
+        <div class="earn-hero-amount">₹10,600</div>
+        <div class="earn-hero-sub">This week · +18% from last week</div>
+        <div class="earn-mini-grid">
+          <div class="earn-mini"><div class="earn-mini-val">12</div><div class="earn-mini-lbl">Jobs</div></div>
+          <div class="earn-mini"><div class="earn-mini-val">₹883</div><div class="earn-mini-lbl">Avg/Job</div></div>
+          <div class="earn-mini"><div class="earn-mini-val">₹350</div><div class="earn-mini-lbl">Tips</div></div>
+        </div>
+      </div>
+
+      <div style="margin:16px 16px 12px">
+        <div class="period-selector">
+          <button class="period-btn active" onclick="setPeriod(this,'week')">Week</button>
+          <button class="period-btn" onclick="setPeriod(this,'month')">Month</button>
+          <button class="period-btn" onclick="setPeriod(this,'year')">Year</button>
+        </div>
+      </div>
+
+      <div class="chart-card">
+        <div class="chart-title">Daily Earnings</div>
+        <div class="bar-chart" id="bar-chart">
+          <!-- bars injected by JS -->
+        </div>
+      </div>
+
+      <div class="section-heading">Payout Details</div>
+      <div class="payout-section">
+        <div class="payout-card">
+          <div class="payout-icon">🏦</div>
+          <div>
+            <div class="payout-lbl">Next Payout</div>
+            <div class="payout-val">₹5,300</div>
+          </div>
+          <div class="payout-sub">Tue, 27 May</div>
+        </div>
+        <div class="payout-card">
+          <div class="payout-icon">⏳</div>
+          <div>
+            <div class="payout-lbl">Pending Review</div>
+            <div class="payout-val">₹5,300</div>
+          </div>
+          <div class="payout-sub">2 jobs</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PROFILE -->
+    <div class="tab-panel" id="panel-profile">
+      <div class="profile-hero">
+        <div class="avatar-wrap">
+          <div class="avatar-lg">RK</div>
+          <div class="online-dot" id="profile-dot"></div>
+        </div>
+        <div class="profile-name">Ravi Kumar</div>
+        <div class="profile-role">Multi-Skill Technician · Coimbatore</div>
+        <div class="rating-row">
+          <span>⭐⭐⭐⭐⭐</span>
+          <span class="rating-num">4.8</span>
+          <span class="rating-ct">(124 reviews)</span>
+        </div>
+      </div>
+
+      <div class="badges-row">
+        <div class="badge badge-gold">⭐ Top Rated</div>
+        <div class="badge badge-blue">🛡️ Verified Pro</div>
+        <div class="badge badge-green">⚡ Fast Response</div>
+      </div>
+
+      <div class="profile-stats">
+        <div class="pstat"><div class="pstat-val">248</div><div class="pstat-lbl">Jobs Done</div></div>
+        <div class="pstat"><div class="pstat-val">18mo</div><div class="pstat-lbl">Experience</div></div>
+        <div class="pstat"><div class="pstat-val">99%</div><div class="pstat-lbl">Completion</div></div>
+      </div>
+
+      <div class="avail-row">
+        <div>
+          <div class="avail-title">Available for Jobs</div>
+          <div class="avail-sub">Toggle to pause incoming requests</div>
+        </div>
+        <button class="toggle on" id="avail-toggle" onclick="toggleAvail()"></button>
+      </div>
+
+      <div class="skills-card">
+        <div class="skills-title">Skills &amp; Services</div>
+        <div class="skills-wrap">
+          <span class="skill-tag">AC Repair</span>
+          <span class="skill-tag">Electrical</span>
+          <span class="skill-tag">Plumbing</span>
+          <span class="skill-tag">Fan Installation</span>
+          <span class="skill-tag">Appliance Repair</span>
+        </div>
+      </div>
+
+      <div class="settings-card">
+        <div class="settings-row"><span class="settings-icon">📄</span><span class="settings-label">Documents &amp; Verification</span><span class="settings-chev">›</span></div>
+        <div class="settings-row"><span class="settings-icon">🔔</span><span class="settings-label">Notification Preferences</span><span class="settings-chev">›</span></div>
+        <div class="settings-row"><span class="settings-icon">🏦</span><span class="settings-label">Bank Account &amp; Payouts</span><span class="settings-chev">›</span></div>
+        <div class="settings-row"><span class="settings-icon">🔒</span><span class="settings-label">Privacy &amp; Security</span><span class="settings-chev">›</span></div>
+        <div class="settings-row"><span class="settings-icon">🎧</span><span class="settings-label">Help &amp; Support</span><span class="settings-chev">›</span></div>
+      </div>
+
+      <button class="signout-btn">Sign Out</button>
+      <div style="height:12px"></div>
+    </div>
+
+  </div><!-- end .content -->
+
+  <!-- Bottom Nav -->
+  <div class="bottomnav">
+    <button class="nav-item active" id="nav-home" onclick="switchTab('home')">
+      <svg class="nav-icon" fill="none" stroke-width="1.8" viewBox="0 0 24 24">
+        <path d="M3 9.5L12 3l9 6.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1V9.5z"/>
+        <path d="M9 21V12h6v9"/>
+      </svg>
+      <span class="nav-label">Home</span>
+      <div class="nav-dot"></div>
+    </button>
+    <button class="nav-item" id="nav-earnings" onclick="switchTab('earnings')">
+      <svg class="nav-icon" fill="none" stroke-width="1.8" viewBox="0 0 24 24">
+        <rect x="2" y="5" width="20" height="14" rx="2"/>
+        <path d="M2 10h20M6 15h4M14 15h4"/>
+      </svg>
+      <span class="nav-label">Earnings</span>
+      <div class="nav-dot"></div>
+    </button>
+    <button class="nav-item" id="nav-profile" onclick="switchTab('profile')">
+      <svg class="nav-icon" fill="none" stroke-width="1.8" viewBox="0 0 24 24">
+        <circle cx="12" cy="8" r="4"/>
+        <path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+      </svg>
+      <span class="nav-label">Profile</span>
+      <div class="nav-dot"></div>
+    </button>
+  </div>
+
+</div><!-- end .phone -->
+
+<script>
+  const titles = { home: 'Good Morning, Ravi 👋', earnings: 'My Earnings', profile: 'My Profile' };
+  let isOnline = true;
+  let isAvail = true;
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('panel-' + tab).classList.add('active');
+    document.getElementById('nav-' + tab).classList.add('active');
+    document.getElementById('appbar-title').textContent = titles[tab];
+  }
+
+  function toggleOnline() {
+    isOnline = !isOnline;
+    const card = document.getElementById('status-card');
+    const toggle = document.getElementById('status-toggle');
+    const heading = document.getElementById('status-heading');
+    const sub = document.getElementById('status-sub');
+    if (isOnline) {
+      card.style.background = '';
+      toggle.classList.add('on');
+      heading.textContent = 'Online & Available';
+      sub.textContent = "You'll receive new job requests";
+    } else {
+      card.style.background = '#334155';
+      toggle.classList.remove('on');
+      heading.textContent = "You're Offline";
+      sub.textContent = 'Go online to accept jobs';
+    }
+    const dot = document.getElementById('profile-dot');
+    if (dot) dot.style.background = isOnline ? 'var(--success)' : '#94A3B8';
+  }
+
+  function toggleAvail() {
+    isAvail = !isAvail;
+    const btn = document.getElementById('avail-toggle');
+    btn.classList.toggle('on', isAvail);
+  }
+
+  function setPeriod(btn, period) {
+    document.querySelectorAll('.period-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderBars(period);
+  }
+
+  const weekData = [
+    { day:'Mon', amount:1200 },
+    { day:'Tue', amount:850 },
+    { day:'Wed', amount:2100 },
+    { day:'Thu', amount:600 },
+    { day:'Fri', amount:1750 },
+    { day:'Sat', amount:3200, today:true },
+    { day:'Sun', amount:900 },
+  ];
+  const monthData = [
+    { day:'W1', amount:8400 },
+    { day:'W2', amount:11200 },
+    { day:'W3', amount:9800 },
+    { day:'W4', amount:13500, today:true },
+  ];
+  const yearData = [
+    { day:'Jan', amount:42000 },
+    { day:'Feb', amount:38000 },
+    { day:'Mar', amount:51000 },
+    { day:'Apr', amount:47000 },
+    { day:'May', amount:55000, today:true },
+    { day:'Jun', amount:0 },
+    { day:'Jul', amount:0 },
+  ].filter(d => d.amount > 0);
+
+  const allData = { week: weekData, month: monthData, year: yearData };
+
+  function renderBars(period) {
+    const data = allData[period] || weekData;
+    const max = Math.max(...data.map(d => d.amount));
+    const chart = document.getElementById('bar-chart');
+    chart.innerHTML = data.map(d => {
+      const pct = Math.round((d.amount / max) * 100);
+      const label = d.amount >= 1000 ? '₹' + (d.amount/1000).toFixed(1) + 'k' : '₹' + d.amount;
+      return `<div class="bar-col${d.today ? ' today-col' : ''}">
+        <div class="bar-val">${d.today ? label : ''}</div>
+        <div class="bar${d.today ? ' today' : ''}" style="height:${pct}%"></div>
+        <div class="bar-day">${d.day}</div>
+      </div>`;
+    }).join('');
+  }
+
+  renderBars('week');
+</script>
+</body>
+</html>
