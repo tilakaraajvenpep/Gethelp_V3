@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useCustomerAuth } from '../../hooks/useCustomerAuth';
-import { Calendar, Clock, MapPin, CheckCircle, ArrowRight, ArrowLeft, Loader2, User, Sparkles } from 'lucide-react';
+import { Calendar, Clock, MapPin, CheckCircle, ArrowRight, ArrowLeft, Loader2, User, Sparkles, CreditCard, Banknote } from 'lucide-react';
 import api from '../../api/client';
 import { useBookingStore } from '../../store/useBookingStore';
 
@@ -31,6 +31,7 @@ export default function BookingWizard({ serviceId, serviceName, basePrice, baseD
     const [selectedAddonIds, setSelectedAddonIds] = useState<string[]>(initialAddonIds);
     const [bookingSuccess, setBookingSuccess] = useState(false);
     const [createdBooking, setCreatedBooking] = useState<any>(null);
+    const [paymentMode, setPaymentMode] = useState<'ONLINE' | 'OFFLINE'>('ONLINE');
 
     // Location Capture State
     const [latitude, setLatitude] = useState<number | null>(null);
@@ -222,13 +223,16 @@ export default function BookingWizard({ serviceId, serviceName, basePrice, baseD
         async function checkAvailability() {
             setLoadingSlots(true);
             setError('');
-            setTime(''); // Clear selected time on date change to prevent booking stale slots
+
             try {
                 const response = await api.get(`/services/${serviceId}/slots-availability`, {
                     params: { date, addonIds: selectedAddonIds.join(',') }
                 });
                 if (response.data.success) {
-                    setAvailableSlots(response.data.data);
+                    const slots = response.data.data;
+                    setAvailableSlots(slots);
+                    // Clear selected time only if it is no longer available
+                    setTime((prevTime) => (prevTime && !slots[prevTime] ? '' : prevTime));
                 } else {
                     setError('Failed to fetch slot availability');
                 }
@@ -325,13 +329,28 @@ export default function BookingWizard({ serviceId, serviceName, basePrice, baseD
                 locationSource,
                 addonIds: selectedAddonIds,
                 serviceLatitude: latitude, 
-                serviceLongitude: longitude
+                serviceLongitude: longitude,
+                paymentMode
             });
 
             if (response.data.success) {
-                setCreatedBooking(response.data.data);
-                setBookingSuccess(true);
-                setStep(5);
+                const bookingData = response.data.data;
+                if (paymentMode === 'ONLINE') {
+                    // Call backend to create Razorpay payment link
+                    const paymentResponse = await api.post('/payments/create-link', {
+                        bookingId: bookingData.id
+                    });
+                    if (paymentResponse.data.success && paymentResponse.data.data.paymentLink) {
+                        // Redirect to Razorpay hosted checkout page
+                        window.location.href = paymentResponse.data.data.paymentLink;
+                    } else {
+                        throw new Error(paymentResponse.data.error || 'Failed to generate payment link');
+                    }
+                } else {
+                    setCreatedBooking(bookingData);
+                    setBookingSuccess(true);
+                    setStep(5);
+                }
             } else {
                 throw new Error(response.data.error || 'Failed to create booking');
             }
@@ -397,7 +416,10 @@ export default function BookingWizard({ serviceId, serviceName, basePrice, baseD
                                 type="date" 
                                 min={minDate}
                                 value={date}
-                                onChange={(e) => setDate(e.target.value)}
+                                onChange={(e) => {
+                                    setDate(e.target.value);
+                                    setTime('');
+                                }}
                                 className="w-full bg-slate-50 border border-slate-200/80 text-slate-900 rounded-xl p-4 focus:ring-2 focus:ring-[#6C63FF]/20 focus:border-[#6C63FF] focus:bg-white outline-none transition-all font-medium"
                             />
                         </div>
@@ -696,6 +718,55 @@ export default function BookingWizard({ serviceId, serviceName, basePrice, baseD
                             </div>
                         </div>
                     </div>
+
+                    {/* Payment Method Selector */}
+                    <div className="space-y-4 pt-4 border-t border-slate-100">
+                        <div>
+                            <h3 className="text-lg font-bold text-slate-900 mb-1 flex items-center gap-2">
+                                <CreditCard className="w-5 h-5 text-[#6C63FF]" />
+                                Payment Method
+                            </h3>
+                            <p className="text-sm text-slate-500 font-medium">Choose how you would like to pay for your service.</p>
+                        </div>
+                        
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <button
+                                type="button"
+                                onClick={() => setPaymentMode('ONLINE')}
+                                className={`p-5 rounded-2xl border text-left transition-all flex items-start gap-4 ${
+                                    paymentMode === 'ONLINE'
+                                        ? 'bg-[#6C63FF]/5 border-[#6C63FF] text-[#6C63FF] shadow-sm shadow-[#6C63FF]/10 scale-[1.01]'
+                                        : 'bg-slate-50 border-slate-200/80 text-slate-700 hover:bg-slate-100/60'
+                                }`}
+                            >
+                                <div className={`p-3 rounded-xl ${paymentMode === 'ONLINE' ? 'bg-[#6C63FF] text-white' : 'bg-slate-200 text-slate-600'} transition-colors`}>
+                                    <CreditCard className="w-6 h-6" />
+                                </div>
+                                <div className="space-y-1">
+                                    <p className={`font-bold ${paymentMode === 'ONLINE' ? 'text-[#6C63FF]' : 'text-slate-800'}`}>Pay Online</p>
+                                    <p className="text-xs text-slate-500 leading-relaxed font-medium">Secure checkout via Cards, UPI, Netbanking or Wallets using Razorpay.</p>
+                                </div>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setPaymentMode('OFFLINE')}
+                                className={`p-5 rounded-2xl border text-left transition-all flex items-start gap-4 ${
+                                    paymentMode === 'OFFLINE'
+                                        ? 'bg-[#6C63FF]/5 border-[#6C63FF] text-[#6C63FF] shadow-sm shadow-[#6C63FF]/10 scale-[1.01]'
+                                        : 'bg-slate-50 border-slate-200/80 text-slate-700 hover:bg-slate-100/60'
+                                }`}
+                            >
+                                <div className={`p-3 rounded-xl ${paymentMode === 'OFFLINE' ? 'bg-[#6C63FF] text-white' : 'bg-slate-200 text-slate-600'} transition-colors`}>
+                                    <Banknote className="w-6 h-6" />
+                                </div>
+                                <div className="space-y-1">
+                                    <p className={`font-bold ${paymentMode === 'OFFLINE' ? 'text-[#6C63FF]' : 'text-slate-800'}`}>Pay Offline</p>
+                                    <p className="text-xs text-slate-500 leading-relaxed font-medium">Pay via Cash/UPI directly to your technician after service completion.</p>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
                     
                     {!isAuthenticated && (
                         <div className="p-4 bg-amber-50 border border-amber-100 rounded-xl text-amber-800 text-sm font-semibold shadow-sm shadow-amber-100/50">
@@ -779,7 +850,7 @@ export default function BookingWizard({ serviceId, serviceName, basePrice, baseD
                         disabled={loading}
                         className="btn-primary px-10 py-3 rounded-xl flex items-center gap-2 font-bold text-white shadow-lg shadow-[#6C63FF]/20 hover:shadow-[#6C63FF]/40 hover:scale-[1.02] transition-all cursor-pointer"
                     >
-                        {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'Confirm Booking'}
+                        {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : (paymentMode === 'ONLINE' ? 'Confirm & Pay Online' : 'Confirm Booking')}
                     </button>
                 ) : null}
             </div>

@@ -48,7 +48,8 @@ class BookingController {
                 locationSource,
                 customerNotes,
                 technicianId,
-                addonIds
+                addonIds,
+                paymentMode
             } = req.body;
 
             let previousPenalty = 0;
@@ -118,7 +119,8 @@ class BookingController {
                 locationSource,
                 customerNotes,
                 technicianId,
-                addonIds
+                addonIds,
+                paymentMode
             });
 
             if (previousPenalty > 0) {

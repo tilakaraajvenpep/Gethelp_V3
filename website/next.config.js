@@ -35,6 +35,11 @@ const nextConfig = {
                 destination: '/book',
                 permanent: false,
             },
+            {
+                source: '/booking-status/:id',
+                destination: '/status?id=:id',
+                permanent: false,
+            },
         ]
     },
 }

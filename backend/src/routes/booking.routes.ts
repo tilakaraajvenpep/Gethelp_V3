@@ -32,6 +32,7 @@ router.post(
         body('serviceLongitude').optional().isFloat(),
         body('landmark').optional().isString().withMessage('Landmark must be a string'),
         body('locationSource').optional().isIn(['GPS', 'MAP', 'MANUAL']).withMessage('Invalid location source'),
+        body('paymentMode').optional().isIn(['ONLINE', 'OFFLINE']).withMessage('Invalid payment mode'),
     ]),
     BookingController.createBooking
 );

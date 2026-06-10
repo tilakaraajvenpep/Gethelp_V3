@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { db } from '../db';
-import { booking, service, addon, bookingAddon, bookingEvent, technician, technicianCancellation, payout, bookingOffer } from '../db/schema';
+import { booking, service, addon, bookingAddon, bookingEvent, technician, technicianCancellation, payout, bookingOffer, payment } from '../db/schema';
 import { eq, and, inArray, sql, desc, isNull, ne } from 'drizzle-orm';
 import { BookingStatus, BookingEventType } from '../db/schema';
 import { generateBookingNumber, formatDateYYYYMMDD } from '../utils/helpers';
@@ -43,6 +43,7 @@ export interface CreateBookingData {
     customerNotes?: string;
     technicianId?: string;
     addonIds?: string[];
+    paymentMode?: 'ONLINE' | 'OFFLINE';
 }
 
 export class BookingService {
@@ -66,9 +67,9 @@ export class BookingService {
         const addons = data.addonIds && data.addonIds.length > 0 
             ? await db.query.addon.findMany({
                 where: and(
-                    inArray(addon.id, data.addonIds),
-                    eq(addon.serviceId, data.serviceId),
-                    eq(addon.isActive, true)
+                     inArray(addon.id, data.addonIds),
+                     eq(addon.serviceId, data.serviceId),
+                     eq(addon.isActive, true)
                 )
             })
             : [];
@@ -108,6 +109,7 @@ export class BookingService {
 
         // Create booking inside transaction since we have to insert addons separately
         await db.transaction(async (tx) => {
+            const initialStatus = data.paymentMode === 'OFFLINE' ? 'CONFIRMED' : (data.technicianId ? 'ASSIGNED' : 'PENDING');
             await tx.insert(booking).values({
                 id: bookingId,
                 customerId: data.customerId,
@@ -135,7 +137,7 @@ export class BookingService {
                 taxAmount,
                 totalAmount,
                 depositAmount: serviceRecord.requiresDeposit ? serviceRecord.depositAmount : 0,
-                status: data.technicianId ? 'ASSIGNED' : 'PENDING',
+                status: initialStatus,
                 updatedAt: new Date().toISOString(),
             });
 
@@ -156,13 +158,27 @@ export class BookingService {
             await tx.insert(bookingEvent).values({
                 id: crypto.randomUUID(),
                 bookingId: bookingId,
-                eventType: 'CREATED',
-                description: 'Booking created',
+                eventType: data.paymentMode === 'OFFLINE' ? 'CONFIRMED' : 'CREATED',
+                description: data.paymentMode === 'OFFLINE' ? 'Booking confirmed (Pay Offline)' : 'Booking created',
             });
+
+            if (data.paymentMode === 'OFFLINE') {
+                const tenantRecord = await tx.query.tenant.findFirst();
+                await tx.insert(payment).values({
+                    id: crypto.randomUUID(),
+                    bookingId: bookingId,
+                    amount: totalAmount,
+                    currency: tenantRecord?.currency || 'INR',
+                    paymentMethod: 'FULL_PAYMENT',
+                    paymentMode: 'CASH',
+                    status: 'PENDING',
+                    updatedAt: new Date().toISOString(),
+                });
+            }
 
             // Explicitly sync technician availability since Prisma middleware is removed (moved inside transaction)
             if (data.technicianId) {
-                await TechnicianAvailabilityService.syncFromBookingStatus(data.technicianId, 'ASSIGNED', tx);
+                await TechnicianAvailabilityService.syncFromBookingStatus(data.technicianId, initialStatus, tx);
             }
         });
 

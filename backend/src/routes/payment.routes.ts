@@ -4,6 +4,7 @@ import { validate } from '../middleware/validator';
 import { authenticateApiKey } from '../middleware/auth';
 import { tenantMiddleware } from '../middleware/tenant';
 import PaymentService from '../services/PaymentService';
+import logger from '../config/logger';
 
 const router = Router();
 
@@ -31,9 +32,11 @@ router.post(
                 data: { paymentLink },
             });
         } catch (error: any) {
+            logger.error('Error in create-link: ' + (error.stack || error.message || error));
+            const errMsg = error.message || error.error?.description || 'Payment link creation failed';
             res.status(500).json({
                 success: false,
-                error: error.message,
+                error: errMsg,
             });
         }
     }
@@ -68,6 +71,7 @@ router.post(
                 message: 'Payment recorded successfully',
             });
         } catch (error: any) {
+            logger.error('Error in record-offline: ' + (error.stack || error.message || error));
             res.status(500).json({
                 success: false,
                 error: error.message,
