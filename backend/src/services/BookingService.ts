@@ -15,6 +15,7 @@ import TechnicianAvailabilityService from './TechnicianAvailabilityService';
 import { eventBus } from '../utils/eventBus';
 import { CandidateFinder } from '../engines/technician-allocation/utils/CandidateFinder';
 import { ConflictValidator } from '../engines/technician-allocation/validators/ConflictValidator';
+import { TechnicianAllocationEngine } from '../engines/technician-allocation/TechnicianAllocationEngine';
 
 
 export type TechnicianCancelReasonType =
@@ -190,7 +191,6 @@ export class BookingService {
             addons: bookingRecord.bookingAddons,
         };
 
-        // Try to auto-assign technician if not manually picked - now starts a bidding round
         // Try to auto-assign technician if not manually picked - notify eligible candidates
         if (!data.technicianId) {
             try {
@@ -492,12 +492,13 @@ export class BookingService {
         }
 
         const now = new Date();
-        const currentAttempts = bookingRecord.reassignmentAttempts;
-        const maxAttempts = bookingRecord.maxReassignmentAttempts ?? 3;
-        const nextAttempts = currentAttempts + 1;
-        const escalate = nextAttempts > maxAttempts;
+        
+        let reassigned = false;
+        let escalated = false;
+        let finalNewTechnicianId: string | null = null;
+        let message = '';
 
-        // ── 3. Atomic transaction: transition to REASSIGNING ─────────────
+        // ── 3. Atomic transaction covering all operations ────────────────
         await db.transaction(async (tx) => {
             // Row-level lock
             await tx.execute(sql`SELECT id FROM "Booking" WHERE id = ${bookingId} FOR UPDATE`);
@@ -510,6 +511,21 @@ export class BookingService {
             if (!locked || locked.technicianId !== technicianId) {
                 throw new Error('Concurrent modification detected. Please retry.');
             }
+
+            // Sync cancelling technician availability to available/idle inside transaction
+            await TechnicianAvailabilityService.syncFromBookingStatus(technicianId, 'CANCELLED', tx);
+
+            // Fetch previous cancellations for loop prevention
+            const pastCancellations = await tx.query.technicianCancellation.findMany({
+                where: eq(technicianCancellation.bookingId, bookingId),
+            });
+            const pastCancelledIds = pastCancellations.map(c => c.technicianId).filter(Boolean) as string[];
+
+            const attemptedTechnicianIds = [...pastCancelledIds, technicianId];
+            const currentAttempts = locked.reassignmentAttempts;
+            const maxAttempts = locked.maxReassignmentAttempts ?? 3;
+            const nextAttempts = currentAttempts + 1;
+            const escalate = nextAttempts > maxAttempts;
 
             // Transition status
             await tx.update(booking)
@@ -545,18 +561,107 @@ export class BookingService {
                 note: note || null,
                 attemptNumber: nextAttempts,
             });
+
+            if (escalate) {
+                escalated = true;
+                message = `Booking escalated for manual review after ${maxAttempts} failed reassignment attempts.`;
+
+                await tx.insert(bookingEvent).values({
+                    id: crypto.randomUUID(),
+                    bookingId,
+                    eventType: 'REASSIGNMENT_FAILED',
+                    description: `Max reassignment attempts (${maxAttempts}) exceeded. Booking escalated for manual review.`,
+                    metadata: { attempts: nextAttempts, maxAttempts },
+                });
+
+                // Update cancellation audit record with outcome
+                await tx.update(technicianCancellation)
+                    .set({ wasReassigned: false })
+                    .where(and(
+                        eq(technicianCancellation.bookingId, bookingId),
+                        eq(technicianCancellation.technicianId, technicianId),
+                        eq(technicianCancellation.attemptNumber, nextAttempts)
+                    ));
+                
+                return;
+            }
+
+            // Run smart allocation inside transaction
+            const allocationResponse = await TechnicianAllocationEngine.allocate({
+                bookingId,
+                strategyType: 'AUTO_ASSIGN',
+                excludeTechnicianId: technicianId,
+                attemptedTechnicianIds,
+            }, tx);
+
+            if (allocationResponse.success && allocationResponse.technicianId) {
+                reassigned = true;
+                finalNewTechnicianId = allocationResponse.technicianId;
+                message = `Booking cancelled and reassigned to next available technician. Original price ₹${locked.totalAmount} preserved.`;
+
+                await tx.insert(bookingEvent).values({
+                    id: crypto.randomUUID(),
+                    bookingId,
+                    eventType: 'TECHNICIAN_REASSIGNED',
+                    description: `Booking reassigned to technician ${finalNewTechnicianId} at original price ₹${locked.totalAmount}.`,
+                    metadata: {
+                        previousTechnicianId: technicianId,
+                        newTechnicianId: finalNewTechnicianId,
+                        pricingPreserved: {
+                            basePrice: locked.basePrice,
+                            subtotal: locked.subtotal,
+                            totalAmount: locked.totalAmount,
+                        },
+                    },
+                });
+
+                // Update cancellation audit record
+                await tx.update(technicianCancellation)
+                    .set({ wasReassigned: true, reassignedTo: finalNewTechnicianId })
+                    .where(and(
+                        eq(technicianCancellation.bookingId, bookingId),
+                        eq(technicianCancellation.technicianId, technicianId),
+                        eq(technicianCancellation.attemptNumber, nextAttempts)
+                    ));
+            } else {
+                // Allocation failed - update booking status to fall back to 'PENDING' inside tx
+                message = 'No available technician found. Booking returned to pending queue with original pricing.';
+
+                await tx.update(booking)
+                    .set({
+                        status: 'PENDING',
+                        technicianId: null,
+                        updatedAt: new Date().toISOString(),
+                    })
+                    .where(eq(booking.id, bookingId));
+
+                await tx.insert(bookingEvent).values({
+                    id: crypto.randomUUID(),
+                    bookingId,
+                    eventType: 'REASSIGNMENT_FAILED',
+                    description: `No available technician found after cancellation (attempt ${nextAttempts}). Booking returned to pending queue.`,
+                    metadata: { attemptNumber: nextAttempts },
+                });
+
+                // Update cancellation audit record
+                await tx.update(technicianCancellation)
+                    .set({ wasReassigned: false })
+                    .where(and(
+                        eq(technicianCancellation.bookingId, bookingId),
+                        eq(technicianCancellation.technicianId, technicianId),
+                        eq(technicianCancellation.attemptNumber, nextAttempts)
+                    ));
+            }
         });
 
-        // ── 4. Update technician reliability score ───────────────────────
+        // ── 4. Update technician reliability score (outside transaction) ──
         try {
             await this.updateTechnicianReliability(technicianId, now);
-            // Also explicitly sync cancelling technician availability to available
-            await TechnicianAvailabilityService.syncFromBookingStatus(technicianId, 'CANCELLED');
         } catch (relErr) {
-            logger.error(`Failed to update reliability/availability for technician ${technicianId}:`, relErr);
+            logger.error(`Failed to update reliability for technician ${technicianId}:`, relErr);
         }
 
-        // ── 5. Notify customer ──────────────────────────────────────────
+        // ── 5. Broadcast real-time events & notifications (outside transaction) ──
         WebSocketService.broadcast({
             event: 'BOOKING_REASSIGNING',
             data: {
@@ -566,25 +671,7 @@ export class BookingService {
             },
         });
 
-        // ── 6. Handle escalation: max attempts exceeded ───────────────────
-        if (escalate) {
-            await db.insert(bookingEvent).values({
-                id: crypto.randomUUID(),
-                bookingId,
-                eventType: 'REASSIGNMENT_FAILED',
-                description: `Max reassignment attempts (${maxAttempts}) exceeded. Booking escalated for manual review.`,
-                metadata: { attempts: nextAttempts, maxAttempts },
-            });
-
-            // Update cancellation audit record with outcome
-            await db.update(technicianCancellation)
-                .set({ wasReassigned: false })
-                .where(and(
-                    eq(technicianCancellation.bookingId, bookingId),
-                    eq(technicianCancellation.technicianId, technicianId),
-                    eq(technicianCancellation.attemptNumber, nextAttempts)
-                ));
-
+        if (escalated) {
             WebSocketService.broadcast({
                 event: 'BOOKING_ESCALATED',
                 data: {
@@ -593,49 +680,8 @@ export class BookingService {
                     message: 'Booking moved to manual review — admin has been alerted.',
                 },
             });
-
-            logger.warn(`Booking ${bookingId} escalated after ${nextAttempts} cancellation attempts.`);
-
-            return {
-                reassigned: false,
-                escalated: true,
-                newTechnicianId: null,
-                message: `Booking escalated for manual review after ${maxAttempts} failed reassignment attempts.`,
-            };
-        }
-
-        // ── 7. Attempt reassignment to next available technician ─────────
-        const newTechnicianId = await TechnicianMatchingService.reassignTechnician(
-            bookingId,
-            technicianId
-        );
-
-        if (newTechnicianId) {
-            await db.insert(bookingEvent).values({
-                id: crypto.randomUUID(),
-                bookingId,
-                eventType: 'TECHNICIAN_REASSIGNED',
-                description: `Booking reassigned to technician ${newTechnicianId} at original price ₹${bookingRecord.totalAmount}.`,
-                metadata: {
-                    previousTechnicianId: technicianId,
-                    newTechnicianId,
-                    pricingPreserved: {
-                        basePrice: bookingRecord.basePrice,
-                        subtotal: bookingRecord.subtotal,
-                        totalAmount: bookingRecord.totalAmount,
-                    },
-                },
-            });
-
-            // Update cancellation audit record
-            await db.update(technicianCancellation)
-                .set({ wasReassigned: true, reassignedTo: newTechnicianId })
-                .where(and(
-                    eq(technicianCancellation.bookingId, bookingId),
-                    eq(technicianCancellation.technicianId, technicianId),
-                    eq(technicianCancellation.attemptNumber, nextAttempts)
-                ));
-
+            logger.warn(`Booking ${bookingId} escalated after cancellation.`);
+        } else if (reassigned && finalNewTechnicianId) {
             // Notify new technician via webhook
             await WebhookService.notifyTechnicianAssignment(bookingId);
 
@@ -645,87 +691,34 @@ export class BookingService {
                 data: {
                     bookingId,
                     bookingNumber: bookingRecord.bookingNumber,
-                    newTechnicianId,
+                    newTechnicianId: finalNewTechnicianId,
                     message: 'A new technician has been assigned to your booking.',
                 },
             });
-
-            logger.info(`Booking ${bookingId} successfully reassigned from ${technicianId} to ${newTechnicianId}.`);
-
-            return {
-                reassigned: true,
-                escalated: false,
-                newTechnicianId,
-                message: `Booking cancelled and reassigned to next available technician. Original price ₹${bookingRecord.totalAmount} preserved.`,
-            };
+            logger.info(`Booking ${bookingId} successfully reassigned from ${technicianId} to ${finalNewTechnicianId}.`);
         } else {
-            // ── 7b. No technician available — reopen bidding ─────────────
-            const biddingEndsAt = new Date(Date.now() + 10 * 60 * 1000);
-
-            await db.update(booking)
-                .set({
-                    status: 'PENDING',
-                    technicianId: null,
-                    biddingEndsAt: biddingEndsAt.toISOString(),
-                    updatedAt: new Date().toISOString(),
-                })
-                .where(eq(booking.id, bookingId));
-
-            await db.insert(bookingEvent).values({
-                id: crypto.randomUUID(),
-                bookingId,
-                eventType: 'REASSIGNMENT_FAILED',
-                description: `No available technician found after cancellation (attempt ${nextAttempts}). Booking reopened for bidding.`,
-                metadata: { attemptNumber: nextAttempts, biddingEndsAt },
-            });
-
-            // Update cancellation audit record
-            await db.update(technicianCancellation)
-                .set({ wasReassigned: false })
-                .where(and(
-                    eq(technicianCancellation.bookingId, bookingId),
-                    eq(technicianCancellation.technicianId, technicianId),
-                    eq(technicianCancellation.attemptNumber, nextAttempts)
-                ));
-
-            // Fetch updated booking for WebSocket broadcast
+            // Reopened/Pending queue
             const updatedBooking = await db.query.booking.findFirst({
                 where: eq(booking.id, bookingId),
                 with: {
                     service: true,
                     customer: true,
-                    bookingBids: {
-                        with: {
-                            technician: true,
-                        }
-                    }
                 },
             });
 
-            const mappedUpdatedBooking = updatedBooking ? {
-                ...updatedBooking,
-                bids: updatedBooking.bookingBids,
-            } : null;
-
             WebSocketService.broadcast({
                 event: 'BOOKING_REOPENED',
-                data: mappedUpdatedBooking,
+                data: updatedBooking,
             });
-
-            WebSocketService.broadcast({
-                event: 'NEW_BIDDING_AVAILABLE',
-                data: mappedUpdatedBooking,
-            });
-
-            logger.info(`Booking ${bookingId} returned to PENDING bidding after technician cancellation.`);
-
-            return {
-                reassigned: false,
-                escalated: false,
-                newTechnicianId: null,
-                message: 'No available technician found. Booking returned to bidding queue with original pricing.',
-            };
+            logger.info(`Booking ${bookingId} returned to PENDING status after technician cancellation.`);
         }
+
+        return {
+            reassigned,
+            escalated,
+            newTechnicianId: finalNewTechnicianId,
+            message,
+        };
     }
 
     /**

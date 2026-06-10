@@ -3,7 +3,6 @@ import { NearestTechnicianStrategy } from './strategies/NearestTechnicianStrateg
 import { LowestWorkloadStrategy } from './strategies/LowestWorkloadStrategy';
 import { HighestRatedStrategy } from './strategies/HighestRatedStrategy';
 import { EmergencyPriorityStrategy } from './strategies/EmergencyPriorityStrategy';
-import { BiddingStrategy } from './strategies/BiddingStrategy';
 import { AutoAssignStrategy } from './strategies/AutoAssignStrategy';
 
 export class StrategyFactory {
@@ -12,7 +11,7 @@ export class StrategyFactory {
     /**
      * Resolves the concrete strategy class based on the strategy type.
      */
-    static getStrategy(strategyType: 'BIDDING' | 'AUTO_ASSIGN' | 'NEAREST' | 'LOWEST_WORKLOAD' | 'HIGHEST_RATED' | 'EMERGENCY' | string): IAllocationStrategy {
+    static getStrategy(strategyType: 'AUTO_ASSIGN' | 'NEAREST' | 'LOWEST_WORKLOAD' | 'HIGHEST_RATED' | 'EMERGENCY' | string): IAllocationStrategy {
         const type = strategyType.toUpperCase();
         
         if (this.strategies.has(type)) {
@@ -22,9 +21,6 @@ export class StrategyFactory {
         let strategy: IAllocationStrategy;
 
         switch (type) {
-            case 'BIDDING':
-                strategy = new BiddingStrategy();
-                break;
             case 'AUTO_ASSIGN':
                 strategy = new AutoAssignStrategy();
                 break;

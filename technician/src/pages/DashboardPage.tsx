@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 import { useTechnicianStore } from '../store/technicianStore';
 import apiClient from '../api/client';
@@ -9,7 +10,7 @@ import { useGeolocationPing } from '../hooks/useGeolocationPing';
 import {
     CheckCircle, MapPin, Clock, User, Loader2,
     ArrowRight, CreditCard, X, Phone,
-    ChevronDown, ChevronUp, Briefcase, TrendingUp,
+    ChevronDown, ChevronUp, Briefcase,
     RefreshCw, Coins, Flame, Star, AlertTriangle,
 } from 'lucide-react';
 
@@ -31,8 +32,6 @@ interface Booking {
     actualDuration?: number | null;
     technicianNotes?: string | null;
     cancellationReason?: string | null;
-    biddingEndsAt?: string;
-    bids?: any[];
     addons?: any[];
     reassignmentAttempts?: number;
     maxReassignmentAttempts?: number;
@@ -163,9 +162,6 @@ export default function DashboardPage() {
         };
     }, [gpsStatus, lastPushedAt]);
     const [bookings, setBookings] = useState<Booking[]>([]);
-    const [availableBids, setAvailableBids] = useState<any[]>([]);
-    const [activeTab, setActiveTab] = useState<'assigned' | 'bidding'>('assigned');
-    const [bidAmounts, setBidAmounts] = useState<Record<string, string>>({});
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -383,12 +379,6 @@ export default function DashboardPage() {
                         console.log('🔒 Booking claimed by someone else:', payload.data);
                         setPendingOffers(prev => prev.filter(o => o.bookingId !== payload.data.bookingId));
                         showToast('info', 'Job has been claimed by another technician');
-                    } else if (payload.event === 'NEW_BIDDING_AVAILABLE') {
-                        // Check if it belongs to the current technician's tenant
-                        if (payload.data && payload.data.tenantId === technician.tenantId) {
-                            console.log('🎉 Live bid update received via WebSocket!', payload.data);
-                            fetchBookings();
-                        }
                     } else if (payload.event === 'BOOKING_REASSIGNING') {
                         fetchBookings();
                         showToast('info', `🔄 Order #${payload.data?.bookingNumber || ''} is being reassigned…`);
@@ -397,7 +387,7 @@ export default function DashboardPage() {
                         showToast('success', `✅ Order #${payload.data?.bookingNumber || ''} reassigned to a new technician.`);
                     } else if (payload.event === 'BOOKING_REOPENED') {
                         fetchBookings();
-                        showToast('info', `📋 Order #${payload.data?.bookingNumber || ''} returned to bidding queue.`);
+                        showToast('info', `📋 Order #${payload.data?.bookingNumber || ''} returned to queue.`);
                     } else if (payload.event === 'BOOKING_ESCALATED') {
                         fetchBookings();
                         showToast('error', `🚨 Order #${payload.data?.bookingNumber || ''} escalated for admin review.`);
@@ -460,9 +450,8 @@ export default function DashboardPage() {
         if (!technician) return;
         if (showRefresh) setRefreshing(true);
         try {
-            const [bRes, bidRes, offersRes] = await Promise.all([
+            const [bRes, offersRes] = await Promise.all([
                 apiClient.get(`/technicians/${technician.id}/bookings`),
-                apiClient.get(`/bookings/available-bids?technicianId=${technician.id}`),
                 apiClient.get(`/technicians/${technician.id}/pending-offers`),
             ]);
             const sort = (list: any[]) => [...list].sort((a, b) => {
@@ -476,7 +465,6 @@ export default function DashboardPage() {
 
             const sortedNewBookings = sort(bRes.data.data || []);
             setBookings(sortedNewBookings);
-            setAvailableBids(sort(bidRes.data.data || []));
             setPendingOffers(offersRes.data.data || []);
 
 
@@ -594,83 +582,6 @@ export default function DashboardPage() {
         }
     };
 
-    const handlePlaceBid = async (bookingId: string) => {
-        if (!technician) return;
-        if (!technician.lastName || !technician.bankAccountNumber || !technician.profilePhotoUrl) {
-            showAlert({
-                title: 'Profile Incomplete',
-                message: 'Please complete your profile before bidding.',
-                type: 'warning'
-            });
-            navigate('/profile');
-            return;
-        }
-        const amount = parseFloat(bidAmounts[bookingId]);
-        if (!amount || isNaN(amount) || amount <= 0) {
-            showAlert({
-                title: 'Invalid Bid',
-                message: 'Enter a valid bid amount',
-                type: 'warning'
-            });
-            return;
-        }
-        const booking = availableBids.find(b => b.id === bookingId);
-        if (booking) {
-            if (amount >= booking.totalAmount) {
-                showAlert({
-                    title: 'Invalid Bid',
-                    message: `Bid must be less than budget ₹${booking.totalAmount}`,
-                    type: 'warning'
-                });
-                return;
-            }
-            const lowest = booking.bids?.length > 0 ? Math.min(...booking.bids.map((b: any) => b.amount)) : null;
-            if (lowest !== null && amount >= lowest) {
-                showAlert({
-                    title: 'Invalid Bid',
-                    message: `Bid must be less than current lowest ₹${lowest}`,
-                    type: 'warning'
-                });
-                return;
-            }
-        }
-        setActionLoading(bookingId);
-        try {
-            await apiClient.post(`/bookings/${bookingId}/bid`, { technicianId: technician.id, amount });
-            setBidAmounts(prev => ({ ...prev, [bookingId]: '' }));
-            await fetchBookings();
-            showAlert({
-                title: 'Bid Placed',
-                message: 'Bid placed successfully!',
-                type: 'success'
-            });
-        } catch (e: any) {
-            showAlert({
-                title: 'Error',
-                message: e.response?.data?.error || 'Failed to place bid',
-                type: 'error'
-            });
-        } finally { setActionLoading(null); }
-    };
-
-    const handleFinalizeBidding = async (bookingId: string) => {
-        setActionLoading(bookingId);
-        try {
-            const r = await apiClient.post(`/bookings/${bookingId}/finalize-bidding`);
-            await fetchBookings();
-            showAlert({
-                title: 'Success',
-                message: r.data.message || 'Bidding finalized!',
-                type: 'success'
-            });
-        } catch (e: any) {
-            showAlert({
-                title: 'Error',
-                message: e.response?.data?.error || 'Failed to finalize bidding',
-                type: 'error'
-            });
-        } finally { setActionLoading(null); }
-    };
 
     const handleStatusToggle = async () => {
         if (!technician) return;
@@ -1057,7 +968,7 @@ export default function DashboardPage() {
                         <div>
                             <h3 className="text-lg font-black tracking-tight leading-none mb-1">📅 You are on Scheduled Leave Today</h3>
                             <p className="text-white/95 text-sm font-semibold leading-relaxed">
-                                Your shifts and booking slots are blocked on the platform. You will not receive new bids or client bookings today. Enjoy your day off!
+                                Your shifts and booking slots are blocked on the platform. You will not receive new client bookings today. Enjoy your day off!
                             </p>
                         </div>
                     </div>
@@ -1073,7 +984,7 @@ export default function DashboardPage() {
                             <User className="w-5 h-5 text-white" />
                         </div>
                         <div className="flex-1">
-                            <p className="text-white font-bold text-sm">Complete your profile to start bidding</p>
+                            <p className="text-white font-bold text-sm">Complete your profile to start receiving jobs</p>
                             <p className="text-white/70 text-xs mt-0.5">Profile photo, last name, and bank details required</p>
                         </div>
                         <ArrowRight className="w-5 h-5 text-white/80 flex-shrink-0" />
@@ -1112,237 +1023,99 @@ export default function DashboardPage() {
                     </div>
                 </div>
 
-                {/* Tabs */}
-                <div className="flex items-center gap-3">
-                    <div className="flex bg-white border border-slate-200 p-1 rounded-2xl gap-1 shadow-sm">
-                        {[
-                            { key: 'assigned', icon: <Briefcase className="w-4 h-4" />, label: 'My Jobs', count: bookings.length },
-                            { key: 'bidding', icon: <TrendingUp className="w-4 h-4" />, label: 'Live Bidding', count: availableBids.length, pulse: availableBids.length > 0 },
-                        ].map(tab => (
-                            <button
-                                key={tab.key}
-                                onClick={() => setActiveTab(tab.key as any)}
-                                className={`flex items-center gap-2 px-5 py-2.5 text-sm font-bold rounded-xl transition-all duration-200 cursor-pointer ${activeTab === tab.key ? 'bg-[#1A56FF] text-white shadow-md shadow-blue-500/20' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50'
-                                    }`}
-                            >
-                                {tab.icon}
-                                {tab.label}
-                                <span className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${activeTab === tab.key ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
-                                    }`}>
-                                    {tab.count}
-                                </span>
-                                {tab.pulse && <span className="w-2 h-2 rounded-full bg-red-400 animate-pulse" />}
-                            </button>
-                        ))}
-                    </div>
-
-                    {activeTab === 'assigned' && (
-                        <select
-                            value={sortBy}
-                            onChange={(e) => setSortBy(e.target.value as any)}
-                            className="ml-auto text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm outline-none cursor-pointer"
-                        >
-                            <option value="DATE_ASC">📅 Earliest First</option>
-                            <option value="DATE_DESC">📅 Latest First</option>
-                            <option value="PRICE_DESC">💰 Highest Value</option>
-                            <option value="PRICE_ASC">💰 Lowest Value</option>
-                        </select>
-                    )}
+                {/* Header & Sort Selector */}
+                <div className="flex items-center justify-between">
+                    <h2 className="text-xl font-black text-slate-900">My Jobs ({bookings.length})</h2>
+                    <select
+                        value={sortBy}
+                        onChange={(e) => setSortBy(e.target.value as any)}
+                        className="text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm outline-none cursor-pointer"
+                    >
+                        <option value="DATE_ASC">📅 Earliest First</option>
+                        <option value="DATE_DESC">📅 Latest First</option>
+                        <option value="PRICE_DESC">💰 Highest Value</option>
+                        <option value="PRICE_ASC">💰 Lowest Value</option>
+                    </select>
                 </div>
 
-                {/* Tab Content */}
-                <div className="tab-fade">
-
-                    {/* ── BIDDING ── */}
-                    {activeTab === 'bidding' && (
-                        <div className="space-y-4">
-                            {availableBids.length === 0 ? (
-                                <div className="glass-card p-12 text-center">
-                                    <div className="w-16 h-16 bg-[#EEF3FF] rounded-2xl flex items-center justify-center mx-auto mb-4">
-                                        <Clock className="w-8 h-8 text-[#1A56FF]" />
-                                    </div>
-                                    <p className="font-bold text-slate-700 text-base">No live bids available</p>
-                                    <p className="text-slate-400 text-sm mt-1.5">New contracts will appear here in real-time</p>
-                                </div>
-                            ) : (
-                                <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-                                    {availableBids.map((booking) => {
-                                        const lowestBid = booking.bids?.length > 0
-                                            ? Math.min(...booking.bids.map((b: any) => b.amount)) : null;
-                                        const myBid = booking.bids?.find((b: any) => b.technicianId === technician?.id);
-                                        return (
-                                            <div key={booking.id} className="job-card animate-fadeIn">
-                                                <div className="absolute top-0 left-0 right-0 h-0.5 bg-gradient-to-r from-[#1A56FF] to-[#6B9DFF] rounded-t-2xl" />
-
-                                                <div className="job-header">
-                                                    <div className="avatar bg-gradient-to-br from-[#1A56FF] to-[#3B6FFF]">
-                                                        {booking.service.name.substring(0, 2).toUpperCase()}
-                                                    </div>
-                                                    <div className="job-meta">
-                                                        <div className="flex justify-between items-start gap-2">
-                                                            <div>
-                                                                <div className="job-name">{booking.service.name}</div>
-                                                                <div className="job-customer">Contract #{booking.bookingNumber}</div>
-                                                            </div>
-                                                            <div className="text-right flex-shrink-0">
-                                                                <div className="text-sm font-bold text-slate-900">₹{booking.totalAmount}</div>
-                                                                <div className="text-[10px] text-slate-400">Budget</div>
-                                                            </div>
-                                                        </div>
-                                                        <div className="job-addr">
-                                                            <MapPin className="w-3.5 h-3.5 text-[#1A56FF] flex-shrink-0" />
-                                                            {booking.serviceAddress}
-                                                        </div>
-                                                    </div>
-                                                </div>
-
-                                                <div className="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between">
-                                                    <div className="flex items-center gap-1.5 text-xs text-slate-400">
-                                                        <Clock className="w-3.5 h-3.5" />
-                                                        <span>Closes in</span>
-                                                    </div>
-                                                    {booking.biddingEndsAt && <CountdownTimer endTime={booking.biddingEndsAt} onExpire={fetchBookings} />}
-                                                </div>
-
-                                                {booking.bids?.length > 0 && (
-                                                    <div className="mt-3 bg-slate-50 rounded-xl p-3 border border-slate-100">
-                                                        <div className="flex justify-between items-center mb-2">
-                                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Bids ({booking.bids.length})</span>
-                                                            {lowestBid && <span className="text-xs font-extrabold text-[#1A56FF]">Lowest: ₹{lowestBid}</span>}
-                                                        </div>
-                                                        <div className="space-y-1 max-h-24 overflow-y-auto">
-                                                            {booking.bids.map((b: any) => (
-                                                                <div key={b.id} className="flex justify-between items-center text-xs py-0.5">
-                                                                    <span className="font-medium text-slate-600 flex items-center gap-1">
-                                                                        <span className="w-1.5 h-1.5 rounded-full bg-slate-300 flex-shrink-0" />
-                                                                        {b.technician.firstName} {b.technician.lastName || ''}
-                                                                        {b.technicianId === technician?.id && <span className="text-[9px] bg-[#EEF3FF] text-[#1A56FF] px-1.5 py-0.5 rounded font-bold">YOU</span>}
-                                                                    </span>
-                                                                    <span className={`font-bold ${b.amount === lowestBid ? 'text-green-600' : 'text-slate-700'}`}>₹{b.amount} {b.amount === lowestBid && '🏆'}</span>
-                                                                </div>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                )}
-
-                                                <div className="mt-3 flex gap-2">
-                                                    <div className="relative flex-1">
-                                                        <span className="absolute left-3.5 top-1/2 -translate-y-1/2 font-bold text-slate-400 pointer-events-none">₹</span>
-                                                        <input
-                                                            type="number"
-                                                            value={bidAmounts[booking.id] || ''}
-                                                            onChange={(e) => setBidAmounts(prev => ({ ...prev, [booking.id]: e.target.value }))}
-                                                            placeholder={myBid ? `Current: ₹${myBid.amount}` : 'Your bid amount'}
-                                                            className="w-full pl-8 pr-3 py-2.5 bg-slate-50 focus:bg-white border-2 border-slate-100 focus:border-[#1A56FF] rounded-xl text-base font-bold text-slate-900 outline-none transition-all placeholder:font-normal placeholder:text-slate-300"
-                                                        />
-                                                    </div>
-                                                    <button
-                                                        onClick={() => handlePlaceBid(booking.id)}
-                                                        disabled={actionLoading === booking.id}
-                                                        className="px-5 py-2.5 bg-[#1A56FF] hover:bg-[#1040CC] text-white font-bold text-sm rounded-xl shadow-md shadow-blue-500/20 transition-all cursor-pointer disabled:opacity-50 flex-shrink-0"
-                                                    >
-                                                        {actionLoading === booking.id ? <Loader2 className="w-4 h-4 animate-spin" /> : myBid ? 'Update Bid' : 'Place Bid'}
-                                                    </button>
-                                                </div>
-
-                                                {booking.bids?.length > 0 && (
-                                                    <button
-                                                        onClick={() => handleFinalizeBidding(booking.id)}
-                                                        disabled={actionLoading === booking.id}
-                                                        className="w-full mt-2 py-2 border border-dashed border-[#1A56FF]/25 hover:border-[#1A56FF] bg-[#EEF3FF]/50 hover:bg-[#EEF3FF] text-[#1A56FF] font-bold text-xs uppercase tracking-wider rounded-xl transition-all cursor-pointer"
-                                                    >
-                                                        ⚡ Finalize & Award (Demo)
-                                                    </button>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
+                {/* Job Content */}
+                <div className="space-y-8">
+                    {sortedBookings.length === 0 ? (
+                        <div className="glass-card p-12 text-center animate-slideUp">
+                            <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                                <Briefcase className="w-8 h-8 text-slate-300" />
+                            </div>
+                            <p className="font-bold text-slate-600 text-base">No assignments yet</p>
+                            <p className="text-slate-400 text-sm mt-1.5">New assignments will appear here in real-time</p>
                         </div>
-                    )}
-
-                    {/* ── ASSIGNED JOBS ── */}
-                    {activeTab === 'assigned' && (
-                        <div className="space-y-8">
-                            {sortedBookings.length === 0 ? (
-                                <div className="glass-card p-12 text-center animate-slideUp">
-                                    <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                                        <Briefcase className="w-8 h-8 text-slate-300" />
+                    ) : (
+                        <>
+                            {/* Row 1: Complete Status (Active & In Progress) */}
+                            <div className="space-y-4 animate-slideUp">
+                                <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
+                                    <div className="flex items-center gap-2.5">
+                                        <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
+                                        <h3 className="text-sm font-black uppercase tracking-wider text-slate-700">Complete Status Jobs ({activeJobsToComplete.length})</h3>
                                     </div>
-                                    <p className="font-bold text-slate-600 text-base">No assignments yet</p>
-                                    <p className="text-slate-400 text-sm mt-1.5">Check the Live Bidding tab for available jobs</p>
+                                    <span className="text-xs text-slate-400 font-bold">Active & Ready to Complete</span>
                                 </div>
-                            ) : (
-                                <>
-                                    {/* Row 1: Complete Status (Active & In Progress) */}
-                                    <div className="space-y-4 animate-slideUp">
-                                        <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-                                            <div className="flex items-center gap-2.5">
-                                                <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
-                                                <h3 className="text-sm font-black uppercase tracking-wider text-slate-700">Complete Status Jobs ({activeJobsToComplete.length})</h3>
-                                            </div>
-                                            <span className="text-xs text-slate-400 font-bold">Active & Ready to Complete</span>
-                                        </div>
-                                        {activeJobsToComplete.length === 0 ? (
-                                            <div className="bg-white/50 border border-dashed border-slate-200 rounded-2xl p-6 text-center text-xs font-bold text-slate-400">
-                                                No active jobs to complete at the moment
-                                            </div>
-                                        ) : (
-                                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                                                {activeJobsToComplete.map((booking) => renderJobCard(booking))}
-                                            </div>
-                                        )}
+                                {activeJobsToComplete.length === 0 ? (
+                                    <div className="bg-white/50 border border-dashed border-slate-200 rounded-2xl p-6 text-center text-xs font-bold text-slate-400">
+                                        No active jobs to complete at the moment
                                     </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                                        {activeJobsToComplete.map((booking) => renderJobCard(booking))}
+                                    </div>
+                                )}
+                            </div>
 
-                                    {/* Row 2: Assigned Status */}
-                                    <div className="space-y-4 animate-slideUp">
-                                        <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-                                            <div className="flex items-center gap-2.5">
-                                                <span className="w-2.5 h-2.5 rounded-full bg-[#1A56FF] animate-pulse" />
-                                                <h3 className="text-sm font-black uppercase tracking-wider text-slate-700">Assigned Orders ({assignedJobs.length})</h3>
-                                            </div>
-                                            <span className="text-xs text-slate-400 font-bold">New & Awaiting Action</span>
-                                        </div>
-                                        {assignedJobs.length === 0 ? (
-                                            <div className="bg-white/50 border border-dashed border-slate-200 rounded-2xl p-6 text-center text-xs font-bold text-slate-400">
-                                                No orders waiting in assigned status
-                                            </div>
-                                        ) : (
-                                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                                                {assignedJobs.map((booking) => renderJobCard(booking))}
-                                            </div>
-                                        )}
+                            {/* Row 2: Assigned Status */}
+                            <div className="space-y-4 animate-slideUp">
+                                <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
+                                    <div className="flex items-center gap-2.5">
+                                        <span className="w-2.5 h-2.5 rounded-full bg-[#1A56FF] animate-pulse" />
+                                        <h3 className="text-sm font-black uppercase tracking-wider text-slate-700">Assigned Orders ({assignedJobs.length})</h3>
                                     </div>
+                                    <span className="text-xs text-slate-400 font-bold">New & Awaiting Action</span>
+                                </div>
+                                {assignedJobs.length === 0 ? (
+                                    <div className="bg-white/50 border border-dashed border-slate-200 rounded-2xl p-6 text-center text-xs font-bold text-slate-400">
+                                        No orders waiting in assigned status
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                                        {assignedJobs.map((booking) => renderJobCard(booking))}
+                                    </div>
+                                )}
+                            </div>
 
-                                    {/* Row 3: Completed Status */}
-                                    <div className="space-y-4 animate-slideUp">
-                                        <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
-                                            <div className="flex items-center gap-2.5">
-                                                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                                                <h3 className="text-sm font-black uppercase tracking-wider text-slate-700">Completed Orders ({completedJobs.length})</h3>
-                                            </div>
-                                            <span className="text-xs text-slate-400 font-bold">Finished & Verifications Approved</span>
-                                        </div>
-                                        {completedJobs.length === 0 ? (
-                                            <div className="bg-white/50 border border-dashed border-slate-200 rounded-2xl p-6 text-center text-xs font-bold text-slate-400">
-                                                No completed jobs listed yet
-                                            </div>
-                                        ) : (
-                                            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                                                {completedJobs.map((booking) => renderJobCard(booking))}
-                                            </div>
-                                        )}
+                            {/* Row 3: Completed Status */}
+                            <div className="space-y-4 animate-slideUp">
+                                <div className="flex items-center justify-between pb-2 border-b border-slate-200/60">
+                                    <div className="flex items-center gap-2.5">
+                                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                                        <h3 className="text-sm font-black uppercase tracking-wider text-slate-700">Completed Orders ({completedJobs.length})</h3>
                                     </div>
-                                </>
-                            )}
-                        </div>
+                                    <span className="text-xs text-slate-400 font-bold">Finished & Verifications Approved</span>
+                                </div>
+                                {completedJobs.length === 0 ? (
+                                    <div className="bg-white/50 border border-dashed border-slate-200 rounded-2xl p-6 text-center text-xs font-bold text-slate-400">
+                                        No completed jobs listed yet
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                                        {completedJobs.map((booking) => renderJobCard(booking))}
+                                    </div>
+                                )}
+                            </div>
+                        </>
                     )}
                 </div>
             </div>
 
             {/* ─── Completion Modal ─── */}
-            {completionModal && (
+            {completionModal && createPortal(
                 <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-6 z-50 animate-fadeIn"
                     onClick={() => setCompletionModal(null)}>
                     <div className="bg-white rounded-3xl p-8 w-full max-w-md shadow-2xl animate-scaleIn relative"
@@ -1463,130 +1236,134 @@ export default function DashboardPage() {
                             </div>
                         )}
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* ─── Booking Detail Drawer ─── */}
-            {selectedBooking && (() => {
-                const booking = bookings.find(b => b.id === selectedBooking.id) || selectedBooking;
-                return (
-                    <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-6 z-50 animate-fadeIn"
-                        onClick={() => setSelectedBooking(null)}>
-                        <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl animate-scaleIn overflow-y-auto max-h-[90vh]"
-                            onClick={(e) => e.stopPropagation()}>
-                            <div className="p-7">
-                                <div className="flex items-start justify-between mb-5">
-                                    <div>
-                                        <div className="flex items-center gap-2 mb-2">
-                                            <StatusPill status={booking.status} />
-                                            <span className="text-[10px] text-slate-300 font-bold">#{booking.bookingNumber}</span>
-                                        </div>
-                                        <h3 className="text-2xl font-extrabold text-slate-900">{booking.service.name}</h3>
-                                    </div>
-                                    <button onClick={() => setSelectedBooking(null)} className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 cursor-pointer ml-3 flex-shrink-0">
-                                        <X className="w-5 h-5" />
-                                    </button>
-                                </div>
-
-                                <div className="space-y-3">
-                                    <div className="bg-slate-50 rounded-2xl p-4 flex items-center justify-between border border-slate-100">
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-11 h-11 bg-[#EEF3FF] rounded-xl flex items-center justify-center">
-                                                <User className="w-5 h-5 text-[#1A56FF]" />
+            {selectedBooking && createPortal(
+                (() => {
+                    const booking = bookings.find(b => b.id === selectedBooking.id) || selectedBooking;
+                    return (
+                        <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm flex items-center justify-center p-6 z-50 animate-fadeIn"
+                            onClick={() => setSelectedBooking(null)}>
+                            <div className="bg-white rounded-3xl w-full max-w-lg shadow-2xl animate-scaleIn overflow-y-auto max-h-[90vh]"
+                                onClick={(e) => e.stopPropagation()}>
+                                <div className="p-7">
+                                    <div className="flex items-start justify-between mb-5">
+                                        <div>
+                                            <div className="flex items-center gap-2 mb-2">
+                                                <StatusPill status={booking.status} />
+                                                <span className="text-[10px] text-slate-300 font-bold">#{booking.bookingNumber}</span>
                                             </div>
-                                            <div>
-                                                <p className="font-bold text-slate-900">{booking.customer.firstName} {booking.customer.lastName || ''}</p>
-                                                <p className="text-xs text-slate-400 font-medium">Customer</p>
+                                            <h3 className="text-2xl font-extrabold text-slate-900">{booking.service.name}</h3>
+                                        </div>
+                                        <button onClick={() => setSelectedBooking(null)} className="p-2 rounded-xl hover:bg-slate-100 text-slate-400 cursor-pointer ml-3 flex-shrink-0">
+                                            <X className="w-5 h-5" />
+                                        </button>
+                                    </div>
+
+                                    <div className="space-y-3">
+                                        <div className="bg-slate-50 rounded-2xl p-4 flex items-center justify-between border border-slate-100">
+                                            <div className="flex items-center gap-3">
+                                                <div className="w-11 h-11 bg-[#EEF3FF] rounded-xl flex items-center justify-center">
+                                                    <User className="w-5 h-5 text-[#1A56FF]" />
+                                                </div>
+                                                <div>
+                                                    <p className="font-bold text-slate-900">{booking.customer.firstName} {booking.customer.lastName || ''}</p>
+                                                    <p className="text-xs text-slate-400 font-medium">Customer</p>
+                                                </div>
                                             </div>
+                                            <a href={`tel:${booking.customer.phone}`} className="bg-[#1A56FF] text-white p-3 rounded-xl hover:bg-[#1040CC] transition-all shadow-md shadow-blue-500/20">
+                                                <Phone className="w-4 h-4" />
+                                            </a>
                                         </div>
-                                        <a href={`tel:${booking.customer.phone}`} className="bg-[#1A56FF] text-white p-3 rounded-xl hover:bg-[#1040CC] transition-all shadow-md shadow-blue-500/20">
-                                            <Phone className="w-4 h-4" />
-                                        </a>
-                                    </div>
 
-                                    <div className="grid grid-cols-2 gap-3">
-                                        <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
-                                            <div className="flex items-center gap-2 mb-2"><Clock className="w-4 h-4 text-orange-400" /><span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Scheduled</span></div>
-                                            <p className="font-bold text-slate-800 text-sm">{new Date(booking.scheduledDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p>
-                                            <p className="text-xs text-slate-500 font-medium mt-0.5">{booking.scheduledTime}</p>
-                                        </div>
-                                        <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
-                                            <div className="flex items-center gap-2 mb-2"><span className="text-lg">💰</span><span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Value</span></div>
-                                            <p className="font-extrabold text-slate-900 text-xl">₹{booking.totalAmount.toLocaleString()}</p>
-                                            <p className="text-xs text-slate-400 font-medium mt-0.5">Total payout</p>
-                                        </div>
-                                    </div>
-
-                                    <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 flex items-start justify-between gap-3">
-                                        <div className="flex gap-2.5">
-                                            <MapPin className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
-                                            <p className="text-sm font-semibold text-slate-700 leading-relaxed">{booking.serviceAddress}</p>
-                                        </div>
-                                        <a href={`https://maps.google.com/?q=${encodeURIComponent(booking.serviceAddress)}`} target="_blank" rel="noopener noreferrer"
-                                            className="bg-emerald-500 text-white p-2.5 rounded-xl hover:bg-emerald-600 transition-all shadow-md shadow-emerald-500/20 flex-shrink-0">
-                                            <MapPin className="w-4 h-4" />
-                                        </a>
-                                    </div>
-
-                                    {booking.addons && booking.addons.filter((a: any) => a.status === 'APPROVED').length > 0 && (
-                                        <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
-                                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Approved Add-ons / Extensions</p>
-                                            <div className="space-y-1.5">
-                                                {booking.addons.filter((a: any) => a.status === 'APPROVED').map((addon: any) => (
-                                                    <div key={addon.id} className="flex justify-between items-center text-xs font-bold text-slate-700 bg-white rounded-xl px-3 py-2 border border-slate-100/50">
-                                                        <span className="flex items-center gap-1.5">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
-                                                            {addon.addon?.name || 'Extension/Addon'}
-                                                        </span>
-                                                        <span className="text-[#1A56FF] font-extrabold">₹{addon.price * addon.quantity}</span>
-                                                    </div>
-                                                ))}
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                                                <div className="flex items-center gap-2 mb-2"><Clock className="w-4 h-4 text-orange-400" /><span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Scheduled</span></div>
+                                                <p className="font-bold text-slate-800 text-sm">{new Date(booking.scheduledDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}</p>
+                                                <p className="text-xs text-slate-500 font-medium mt-0.5">{booking.scheduledTime}</p>
+                                            </div>
+                                            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                                                <div className="flex items-center gap-2 mb-2"><span className="text-lg">💰</span><span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Value</span></div>
+                                                <p className="font-extrabold text-slate-900 text-xl">₹{booking.totalAmount.toLocaleString()}</p>
+                                                <p className="text-xs text-slate-400 font-medium mt-0.5">Total payout</p>
                                             </div>
                                         </div>
-                                    )}
 
-                                    {booking.status === 'COMPLETED' && (
-                                        <div className="bg-emerald-50 border border-emerald-200/40 rounded-2xl p-4">
-                                            <p className="text-xs font-extrabold text-emerald-700 uppercase tracking-wider mb-2">✅ Job Completed</p>
-                                            {booking.actualDuration && <p className="text-sm text-slate-600 mb-2"><span className="font-semibold text-slate-400">Duration:</span> {booking.actualDuration} min</p>}
-                                            {booking.technicianNotes && <p className="text-sm text-slate-700 italic bg-white rounded-xl p-3 border border-emerald-100/50">"{booking.technicianNotes}"</p>}
+                                        <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100 flex items-start justify-between gap-3">
+                                            <div className="flex gap-2.5">
+                                                <MapPin className="w-5 h-5 text-emerald-500 mt-0.5 flex-shrink-0" />
+                                                <p className="text-sm font-semibold text-slate-700 leading-relaxed">{booking.serviceAddress}</p>
+                                            </div>
+                                            <a href={`https://maps.google.com/?q=${encodeURIComponent(booking.serviceAddress)}`} target="_blank" rel="noopener noreferrer"
+                                                className="bg-emerald-500 text-white p-2.5 rounded-xl hover:bg-emerald-600 transition-all shadow-md shadow-emerald-500/20 flex-shrink-0">
+                                                <MapPin className="w-4 h-4" />
+                                            </a>
                                         </div>
-                                    )}
 
-                                    {booking.status === 'CANCELLED' && (
-                                        <div className="bg-red-50 border border-red-200/40 rounded-2xl p-4">
-                                            <p className="text-xs font-extrabold text-red-700 uppercase tracking-wider mb-1">❌ Cancelled</p>
-                                            <p className="text-sm text-red-800 italic">{booking.cancellationReason || 'Cancelled by customer'}</p>
-                                        </div>
-                                    )}
-                                </div>
+                                        {booking.addons && booking.addons.filter((a: any) => a.status === 'APPROVED').length > 0 && (
+                                            <div className="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+                                                <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Approved Add-ons / Extensions</p>
+                                                <div className="space-y-1.5">
+                                                    {booking.addons.filter((a: any) => a.status === 'APPROVED').map((addon: any) => (
+                                                        <div key={addon.id} className="flex justify-between items-center text-xs font-bold text-slate-700 bg-white rounded-xl px-3 py-2 border border-slate-100/50">
+                                                            <span className="flex items-center gap-1.5">
+                                                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
+                                                                {addon.addon?.name || 'Extension/Addon'}
+                                                            </span>
+                                                            <span className="text-[#1A56FF] font-extrabold">₹{addon.price * addon.quantity}</span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            </div>
+                                        )}
 
-                                {booking.status !== 'COMPLETED' && booking.status !== 'CANCELLED' && (
-                                    <div className="mt-5">
-                                        {!isBookedTimePassed(booking) ? (
-                                            <button disabled className="w-full bg-slate-100 text-slate-400 py-2.5 rounded-2xl font-bold cursor-not-allowed text-sm border border-slate-200 flex flex-col items-center justify-center gap-0.5 leading-normal">
-                                                <span className="block">🔒 Locked · Scheduled {booking.scheduledTime}</span>
-                                                <span className="block text-xs opacity-80 font-medium">{new Date(booking.scheduledDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
-                                            </button>
-                                        ) : (
-                                            <button
-                                                onClick={() => { handleCompleteStart(booking.id); setSelectedBooking(null); }}
-                                                className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-bold text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer transition-all"
-                                            >
-                                                <CheckCircle className="w-5 h-5" />
-                                                Proceed to Complete
-                                            </button>
+                                        {booking.status === 'COMPLETED' && (
+                                            <div className="bg-emerald-50 border border-emerald-200/40 rounded-2xl p-4">
+                                                <p className="text-xs font-extrabold text-emerald-700 uppercase tracking-wider mb-2">✅ Job Completed</p>
+                                                {booking.actualDuration && <p className="text-sm text-slate-600 mb-2"><span className="font-semibold text-slate-400">Duration:</span> {booking.actualDuration} min</p>}
+                                                {booking.technicianNotes && <p className="text-sm text-slate-700 italic bg-white rounded-xl p-3 border border-emerald-100/50">"{booking.technicianNotes}"</p>}
+                                            </div>
+                                        )}
+
+                                        {booking.status === 'CANCELLED' && (
+                                            <div className="bg-red-50 border border-red-200/40 rounded-2xl p-4">
+                                                <p className="text-xs font-extrabold text-red-700 uppercase tracking-wider mb-1">❌ Cancelled</p>
+                                                <p className="text-sm text-red-800 italic">{booking.cancellationReason || 'Cancelled by customer'}</p>
+                                            </div>
                                         )}
                                     </div>
-                                )}
+
+                                    {booking.status !== 'COMPLETED' && booking.status !== 'CANCELLED' && (
+                                        <div className="mt-5">
+                                            {!isBookedTimePassed(booking) ? (
+                                                <button disabled className="w-full bg-slate-100 text-slate-400 py-2.5 rounded-2xl font-bold cursor-not-allowed text-sm border border-slate-200 flex flex-col items-center justify-center gap-0.5 leading-normal">
+                                                    <span className="block">🔒 Locked · Scheduled {booking.scheduledTime}</span>
+                                                    <span className="block text-xs opacity-80 font-medium">{new Date(booking.scheduledDate).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span>
+                                                </button>
+                                            ) : (
+                                                <button
+                                                    onClick={() => { handleCompleteStart(booking.id); setSelectedBooking(null); }}
+                                                    className="w-full py-3.5 bg-emerald-500 hover:bg-emerald-600 text-white rounded-2xl font-bold text-sm shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 cursor-pointer transition-all"
+                                                >
+                                                    <CheckCircle className="w-5 h-5" />
+                                                    Proceed to Complete
+                                                </button>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
-                    </div>
-                );
-            })()}
+                    );
+                })(),
+                document.body
+            )}
 
             {/* ── CANCEL ORDER MODAL ─────────────────────────────────────── */}
-            {cancelModal && (
+            {cancelModal && createPortal(
                 <div
                     className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
                     style={{ background: 'rgba(15, 20, 40, 0.65)', backdropFilter: 'blur(6px)' }}
@@ -1695,10 +1472,11 @@ export default function DashboardPage() {
                             </div>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
-            {activeOffer && (
+            {activeOffer && createPortal(
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-md animate-fadeIn">
                     <div className="relative w-full max-w-md mx-4 overflow-hidden rounded-3xl bg-white/95 border border-white/20 p-6 shadow-2xl backdrop-blur-xl transition-all duration-300 transform scale-100">
                         <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-orange-500 via-rose-500 to-amber-500 animate-pulse" />
@@ -1768,12 +1546,13 @@ export default function DashboardPage() {
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* ── TOAST NOTIFICATION ─────────────────────────────────────── */}
 
-            {toast && (
+            {toast && createPortal(
                 <div
                     className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl text-sm font-bold max-w-sm w-full mx-4 animate-slideUp transition-all ${
                         toast.type === 'success'
@@ -1793,7 +1572,8 @@ export default function DashboardPage() {
                     >
                         <X className="w-4 h-4" />
                     </button>
-                </div>
+                </div>,
+                document.body
             )}
 
         </Layout>

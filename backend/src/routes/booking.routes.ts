@@ -36,33 +36,7 @@ router.post(
     BookingController.createBooking
 );
 
-/**
- * @route   GET /api/v1/bookings/available-bids
- * @desc    Get bookings open for bidding matching technician's services
- * @access  API Key
- */
-router.get('/available-bids', BookingController.getAvailableBids);
 
-/**
- * @route   POST /api/v1/bookings/:id/bid
- * @desc    Technician places a bid
- * @access  API Key
- */
-router.post(
-    '/:id/bid',
-    validate([
-        body('technicianId').isUUID().withMessage('Valid technician ID required'),
-        body('amount').isNumeric().withMessage('Valid numeric amount required'),
-    ]),
-    BookingController.placeBid
-);
-
-/**
- * @route   POST /api/v1/bookings/:id/finalize-bidding
- * @desc    Finalize bidding and award to lowest bidder
- * @access  API Key
- */
-router.post('/:id/finalize-bidding', BookingController.finalizeBidding);
 
 /**
  * @route   GET /api/v1/bookings/:id
@@ -185,7 +159,7 @@ router.post(
  * @route   PATCH /api/v1/bookings/:id/technician-cancel
  * @desc    Technician explicitly cancels a confirmed/assigned booking.
  *          Automatically reassigns to next available technician at the original booked price.
- *          Falls back to re-opening bidding if no technician available.
+ *          Falls back to PENDING (Pending Assignment) if no technician available.
  *          Escalates to manual review if max reassignment attempts exceeded.
  * @access  API Key
  * @body    { technicianId: UUID, reasonType?: TechnicianCancelReason, note?: string }

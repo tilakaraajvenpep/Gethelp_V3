@@ -375,7 +375,8 @@ router.get('/tenant-settings', async (req, res) => {
                 phone: true,
                 servicePhone: true,
                 serviceEmail: true,
-                serviceWhatsapp: true
+                serviceWhatsapp: true,
+                heroStats: true,
             }
         });
         res.json({ success: true, data: tenant });
@@ -387,7 +388,7 @@ router.get('/tenant-settings', async (req, res) => {
 router.put('/tenant-settings', async (req, res) => {
     try {
         const tenantId = (req as any).tenantId;
-        const { name, logoUrl, phone, servicePhone, serviceEmail, serviceWhatsapp, serviceAreas } = req.body;
+        const { name, logoUrl, phone, servicePhone, serviceEmail, serviceWhatsapp, serviceAreas, heroStats } = req.body;
 
         const [updatedTenant] = await db.update(tenantTable).set({
             name,
@@ -397,6 +398,7 @@ router.put('/tenant-settings', async (req, res) => {
             serviceEmail,
             serviceWhatsapp,
             serviceAreas,
+            heroStats,
             updatedAt: new Date().toISOString()
         }).where(eq(tenantTable.id, tenantId)).returning();
 
@@ -410,7 +412,8 @@ router.put('/tenant-settings', async (req, res) => {
             phone: updatedTenant.phone,
             servicePhone: updatedTenant.servicePhone,
             serviceEmail: updatedTenant.serviceEmail,
-            serviceWhatsapp: updatedTenant.serviceWhatsapp
+            serviceWhatsapp: updatedTenant.serviceWhatsapp,
+            heroStats: updatedTenant.heroStats,
         };
 
         return res.json({ success: true, data: tenantData, message: 'Tenant settings updated successfully' });

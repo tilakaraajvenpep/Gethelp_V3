@@ -45,7 +45,7 @@ export default function HeroGraphic() {
             {/* Main Premium 3D Illustration Graphic */}
             <div className="relative z-10 w-full max-w-[420px] aspect-square rounded-[40px] overflow-hidden flex items-center justify-center">
                 <img 
-                    src="/hero-service-graphic.png" 
+                    src="/hero-service-graphic.jpg" 
                     alt="GetHelp Support illustration" 
                     className="w-full h-full object-contain drop-shadow-[0_25px_50px_rgba(0,0,0,0.35)] transition-transform duration-700 hover:scale-[1.03]"
                 />

@@ -303,26 +303,32 @@ export default async function HomePage({ searchParams }: { searchParams?: { tena
                         {/* Search Bar Container */}
                         <HeroSearchBar categories={categories} />
 
-                        {/* Stats grid */}
+                        {/* Stats grid — values are configurable via the admin dashboard */}
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 pt-6 border-t border-white/10">
                             <div>
-                                <div className="text-2xl sm:text-3xl font-bold">5M+</div>
+                                <div className="text-2xl sm:text-3xl font-bold">
+                                    {tenantDetails?.heroStats?.happyCustomers || '5M+'}
+                                </div>
                                 <div className="text-xs text-white/65 mt-0.5">Happy Customers</div>
                             </div>
                             <div>
-                                <div className="text-2xl sm:text-3xl font-bold">50K+</div>
+                                <div className="text-2xl sm:text-3xl font-bold">
+                                    {tenantDetails?.heroStats?.verifiedPros || '50K+'}
+                                </div>
                                 <div className="text-xs text-white/65 mt-0.5">Verified Pros</div>
                             </div>
                             <div>
-                                <div className="text-2xl sm:text-3xl font-bold">4.8★</div>
+                                <div className="text-2xl sm:text-3xl font-bold">
+                                    {tenantDetails?.heroStats?.avgRating || '4.8★'}
+                                </div>
                                 <div className="text-xs text-white/65 mt-0.5">Avg. Rating</div>
                             </div>
                             <div>
                                 <div className="text-2xl sm:text-3xl font-bold">
-                                    {tenantDetails?.serviceLocation ? '1' : '200+'}
+                                    {tenantDetails?.heroStats?.citiesValue || (tenantDetails?.serviceLocation ? '1' : '200+')}
                                 </div>
                                 <div className="text-xs text-white/65 mt-0.5">
-                                    {tenantDetails?.serviceLocation ? `Active in ${tenantDetails.serviceLocation}` : 'Cities Covered'}
+                                    {tenantDetails?.heroStats?.citiesLabel || (tenantDetails?.serviceLocation ? `Active in ${tenantDetails.serviceLocation}` : 'Cities Covered')}
                                 </div>
                             </div>
                         </div>

@@ -1,8 +1,5 @@
-import { db } from '../db';
-import { booking } from '../db/schema';
-import { eq } from 'drizzle-orm';
+import { DrizzleClient } from '../db';
 import { CandidateFinder } from '../engines/technician-allocation/utils/CandidateFinder';
-import { BookingAssigner } from '../engines/technician-allocation/utils/BookingAssigner';
 import { ConflictValidator } from '../engines/technician-allocation/validators/ConflictValidator';
 import { ScheduleRevalidator } from '../engines/technician-allocation/schedulers/ScheduleRevalidator';
 import { TechnicianAllocationEngine } from '../engines/technician-allocation/TechnicianAllocationEngine';
@@ -78,54 +75,19 @@ export class TechnicianMatchingService {
      * Reassign booking to another technician.
      * Backwards-compatible wrapper using CandidateFinder and BookingAssigner.
      */
-    async reassignTechnician(bookingId: string, excludeTechnicianId?: string): Promise<string | null> {
-        const bookingRecord = await db.query.booking.findFirst({
-            where: eq(booking.id, bookingId),
-        });
-
-        if (!bookingRecord) {
-            throw new Error('Booking not found');
-        }
-
-        const candidates = await CandidateFinder.findCandidates(
-            '',
-            bookingRecord.serviceId,
-            bookingRecord.serviceLatitude,
-            bookingRecord.serviceLongitude,
-            bookingRecord.scheduledDate ? new Date(bookingRecord.scheduledDate) : new Date(), // scheduledDate is mode 'string'
-            bookingRecord.scheduledTime,
-            bookingRecord.id,
-            excludeTechnicianId
-        );
-
-        if (candidates.length === 0) {
-            return null;
-        }
-
-        // Sort candidates
-        candidates.sort((a, b) => {
-            if (a.withinRadius !== b.withinRadius) {
-                return a.withinRadius ? -1 : 1;
-            }
-            if (b.rating !== a.rating) {
-                return b.rating - a.rating;
-            }
-            return a.distance - b.distance;
-        });
-
-        const newTechnician = candidates[0];
-
-        const assignResult = await BookingAssigner.assign(
-            bookingRecord.id,
-            newTechnician.technicianId,
-            'Booking reassigned to new technician',
-            {
-                previousTechnicianId: excludeTechnicianId,
-                newTechnicianId: newTechnician.technicianId,
-            }
-        );
-
-        return assignResult.success ? newTechnician.technicianId : null;
+    async reassignTechnician(
+        bookingId: string,
+        excludeTechnicianId?: string,
+        attemptedTechnicianIds?: string[],
+        tx?: DrizzleClient
+    ): Promise<string | null> {
+        const res = await TechnicianAllocationEngine.allocate({
+            bookingId,
+            strategyType: 'AUTO_ASSIGN',
+            excludeTechnicianId,
+            attemptedTechnicianIds,
+        }, tx);
+        return res.success ? res.technicianId : null;
     }
 
     /**

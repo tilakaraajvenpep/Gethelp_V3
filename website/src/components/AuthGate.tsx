@@ -65,7 +65,7 @@ export default function AuthGate({ children }: { children: React.ReactNode }) {
             .finally(() => {
                 setLoading(false);
             });
-    }, [initializeAuth]);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps -- initializeAuth is idempotent and should only run once on mount
 
     const isPublicPath = () => {
         const path = pathname.toLowerCase();

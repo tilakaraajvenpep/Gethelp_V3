@@ -32,8 +32,10 @@ export class NearestTechnicianStrategy implements IAllocationStrategy {
             new Date(bookingRecord.scheduledDate),
             bookingRecord.scheduledTime,
             bookingRecord.id,
+            request.excludeTechnicianId,
+            client,
             undefined,
-            client
+            request.attemptedTechnicianIds
         );
 
         if (candidates.length === 0) {

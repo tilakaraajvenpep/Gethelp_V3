@@ -69,3 +69,12 @@
   color: hsl(var(--primary-foreground));
   @apply px-4 py-2 rounded-lg font-medium hover:opacity-90 active:scale-95 transition-all flex items-center justify-center gap-2;
 }
+
+@keyframes slide-in-right {
+  from { transform: translateX(100%); opacity: 0; }
+  to   { transform: translateX(0);    opacity: 1; }
+}
+
+.animate-slide-in-right {
+  animation: slide-in-right 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}

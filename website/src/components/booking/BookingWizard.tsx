@@ -720,7 +720,7 @@ export default function BookingWizard({ serviceId, serviceName, basePrice, baseD
                                 <Sparkles className="w-8 h-8 text-[#6C63FF]" />
                             </div>
                             <div>
-                                <p className="text-sm text-slate-500 font-medium">Order Out for Bidding</p>
+                                <p className="text-sm text-slate-500 font-medium">Booking Request Sent</p>
                                 <p className="text-xl font-bold text-slate-900">Finding the Best Pro</p>
                                 <p className="text-[#6C63FF] text-sm mt-1 font-semibold">We are notifying available technicians nearby.</p>
                             </div>

@@ -10,7 +10,6 @@ import { errorHandler, notFoundHandler } from './middleware/errorHandler';
 import { idempotencyMiddleware } from './middleware/idempotency';
 import { validateCsrf } from './middleware/auth';
 import logger from './config/logger';
-import BiddingCronService from './services/BiddingCronService';
 import WebSocketService from './services/WebSocketService';
 import { AnalyticsService } from './services/AnalyticsService';
 
@@ -115,7 +114,7 @@ AnalyticsService.initialize().catch((err) => {
     logger.error('Failed to initialize Analytics Service:', err);
 });
 
-BiddingCronService.start();
+
 
 const server = app.listen(PORT, () => {
     logger.info(`🚀 Server is running on port ${PORT}`);

@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { DrizzleClient, db } from '../../../db';
-import { booking, scheduleConflict, bookingEvent, bookingBid } from '../../../db/schema';
+import { booking, scheduleConflict, bookingEvent } from '../../../db/schema';
 import { eq, and, inArray, asc } from 'drizzle-orm';
 import logger from '../../../config/logger';
 import { formatDateYYYYMMDD } from '../../../utils/helpers';
@@ -9,7 +9,6 @@ export class ScheduleRevalidator {
     /**
      * Revalidates a technician's schedule:
      * 1. Detects overlaps in confirmed/assigned bookings and flags conflicts.
-     * 2. Prunes conflicting/overlapping bids placed by this technician.
      */
     static async revalidateSchedule(
         technicianId: string,
@@ -84,71 +83,6 @@ export class ScheduleRevalidator {
                         }
                     });
                 }
-            }
-        }
-
-        // 2. Fetch all bids placed by the technician
-        const bids = await client.query.bookingBid.findMany({
-            where: eq(bookingBid.technicianId, technicianId),
-            with: {
-                booking: {
-                    with: {
-                        service: true
-                    }
-                }
-            }
-        });
-
-        // Fetch active bookings
-        const activeBookings = await client.query.booking.findMany({
-            where: and(
-                eq(booking.technicianId, technicianId),
-                inArray(booking.status, ['ASSIGNED', 'CONFIRMED', 'TECHNICIAN_REACHED', 'IN_PROGRESS'])
-            ),
-            with: {
-                service: true
-            }
-        });
-
-        for (const bid of bids) {
-            if (bid.booking.status !== 'PENDING') {
-                continue;
-            }
-
-            const bidDateStr = formatDateYYYYMMDD(bid.booking.scheduledDate);
-            const bidStart = new Date(`${bidDateStr}T${bid.booking.scheduledTime}:00+05:30`);
-            const bidDur = bid.booking.baseDuration || 60;
-            const bidSaf = bid.booking.safetyBuffer !== null ? bid.booking.safetyBuffer : (bid.booking.service?.bufferTime || 0);
-            const bidTrav = bid.booking.travelBuffer !== null ? bid.booking.travelBuffer : (bid.booking.service?.travelBuffer || 30);
-            const bidEnd = bid.booking.reservedUntil ? new Date(bid.booking.reservedUntil) : new Date(bidStart.getTime() + (bidDur + bidSaf + bidTrav) * 60 * 1000);
-
-            let bidConflicts = false;
-
-            for (const activeB of activeBookings) {
-                const activeDateStr = formatDateYYYYMMDD(activeB.scheduledDate);
-                const activeStart = new Date(`${activeDateStr}T${activeB.scheduledTime}:00+05:30`);
-                const activeDur = activeB.baseDuration || 60;
-                const activeSaf = activeB.safetyBuffer !== null ? activeB.safetyBuffer : (activeB.service?.bufferTime || 0);
-                const activeTrav = activeB.travelBuffer !== null ? activeB.travelBuffer : (activeB.service?.travelBuffer || 30);
-                const activeEnd = activeB.reservedUntil ? new Date(activeB.reservedUntil) : new Date(activeStart.getTime() + (activeDur + activeSaf + activeTrav) * 60 * 1000);
-
-                if (bidStart < activeEnd && bidEnd > activeStart) {
-                    bidConflicts = true;
-                    break;
-                }
-            }
-
-            if (bidConflicts) {
-                logger.info(`Deleting conflicting bid ${bid.id} for booking ${bid.bookingId} as it overlaps with technician schedule.`);
-                
-                await client.delete(bookingBid).where(eq(bookingBid.id, bid.id));
-
-                await client.insert(bookingEvent).values({
-                    id: crypto.randomUUID(),
-                    bookingId: bid.bookingId,
-                    eventType: 'REJECTED',
-                    description: `Technician bid removed automatically due to conflict with their active assignments.`
-                });
             }
         }
     }

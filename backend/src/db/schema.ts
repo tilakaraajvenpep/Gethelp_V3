@@ -54,6 +54,17 @@ export const tenant = pgTable("Tenant", {
 	 * Example: { roadFactor: 1.4, averageSpeedKmh: 30, safetyFactor: 1.15, fallbackMinutes: 30, gpsFreshnessMinutes: 10 }
 	 */
 	travelConfig: jsonb(),
+	/**
+	 * Configurable hero statistics shown on the public-facing website homepage.
+	 * Example: { happyCustomers: "5M+", verifiedPros: "50K+", avgRating: "4.8★", citiesValue: "200+", citiesLabel: "Cities Covered" }
+	 */
+	heroStats: jsonb().$type<{
+		happyCustomers?: string;
+		verifiedPros?: string;
+		avgRating?: string;
+		citiesValue?: string;
+		citiesLabel?: string;
+	}>(),
 }, (table) => [
 	index("Tenant_isActive_idx").using("btree", table.isActive.asc().nullsLast().op("bool_ops")),
 	index("Tenant_slug_idx").using("btree", table.slug.asc().nullsLast().op("text_ops")),
@@ -228,7 +239,6 @@ export const booking = pgTable("Booking", {
 	otpVerifiedAt: timestamp({ precision: 3, mode: 'string' }),
 	createdAt: timestamp({ precision: 3, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 	updatedAt: timestamp({ precision: 3, mode: 'string' }).notNull(),
-	biddingEndsAt: timestamp({ precision: 3, mode: 'string' }),
 	estimatedMinutesLeft: integer(),
 	progressPercent: integer().default(0).notNull(),
 	subStatus: text(),
@@ -272,27 +282,6 @@ export const booking = pgTable("Booking", {
 		}).onUpdate("cascade").onDelete("set null"),
 ]);
 
-export const bookingBid = pgTable("BookingBid", {
-	id: text().primaryKey().notNull(),
-	bookingId: text().notNull(),
-	technicianId: text().notNull(),
-	amount: doublePrecision().notNull(),
-	createdAt: timestamp({ precision: 3, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
-}, (table) => [
-	index("BookingBid_bookingId_idx").using("btree", table.bookingId.asc().nullsLast().op("text_ops")),
-	uniqueIndex("BookingBid_bookingId_technicianId_key").using("btree", table.bookingId.asc().nullsLast().op("text_ops"), table.technicianId.asc().nullsLast().op("text_ops")),
-	index("BookingBid_technicianId_idx").using("btree", table.technicianId.asc().nullsLast().op("text_ops")),
-	foreignKey({
-			columns: [table.bookingId],
-			foreignColumns: [booking.id],
-			name: "BookingBid_bookingId_fkey"
-		}).onUpdate("cascade").onDelete("cascade"),
-	foreignKey({
-			columns: [table.technicianId],
-			foreignColumns: [technician.id],
-			name: "BookingBid_technicianId_fkey"
-		}).onUpdate("cascade").onDelete("cascade"),
-]);
 
 export const scheduleConflict = pgTable("ScheduleConflict", {
 	id: text().primaryKey().notNull(),

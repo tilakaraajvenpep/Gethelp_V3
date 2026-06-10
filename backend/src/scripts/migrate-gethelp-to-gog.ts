@@ -44,7 +44,6 @@ const TABLES_IN_ORDER = [
     'TechnicianAvailability',
     'TechnicianLeave',
     'Booking',
-    'BookingBid',
     'BookingAddon',
     'BookingEvent',
     'OtpVerification',

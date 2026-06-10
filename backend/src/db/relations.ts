@@ -1,19 +1,9 @@
 import { relations } from "drizzle-orm/relations";
-import { booking, bookingBid, technician, scheduleConflict, technicianLeave, technicianCancellation, tenant, technicianService, service, category, bookingEvent, bookingAddon, addon, otpVerification, payment, payout, webhookLog, auditLog, technicianAvailability, customer, bookingOffer } from "./schema";
+import { booking, technician, scheduleConflict, technicianLeave, technicianCancellation, tenant, technicianService, service, category, bookingEvent, bookingAddon, addon, otpVerification, payment, payout, webhookLog, auditLog, technicianAvailability, customer, bookingOffer } from "./schema";
 
-export const bookingBidRelations = relations(bookingBid, ({one}) => ({
-	booking: one(booking, {
-		fields: [bookingBid.bookingId],
-		references: [booking.id]
-	}),
-	technician: one(technician, {
-		fields: [bookingBid.technicianId],
-		references: [technician.id]
-	}),
-}));
+
 
 export const bookingRelations = relations(booking, ({one, many}) => ({
-	bookingBids: many(bookingBid),
 	technicianCancellations: many(technicianCancellation),
 	bookingEvents: many(bookingEvent),
 	bookingAddons: many(bookingAddon),
@@ -36,7 +26,6 @@ export const bookingRelations = relations(booking, ({one, many}) => ({
 
 
 export const technicianRelations = relations(technician, ({many}) => ({
-	bookingBids: many(bookingBid),
 	scheduleConflicts: many(scheduleConflict),
 	technicianLeaves: many(technicianLeave),
 	technicianCancellations: many(technicianCancellation),

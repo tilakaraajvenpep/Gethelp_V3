@@ -1,6 +1,6 @@
 import { DrizzleClient, db } from '../../../db';
 import { service, booking, technician, technicianService, technicianAvailability } from '../../../db/schema';
-import { eq, and, or, ne, inArray, isNull } from 'drizzle-orm';
+import { eq, and, or, inArray, isNull, notInArray } from 'drizzle-orm';
 import { calculateDistance } from '../../../utils/geolocation';
 import { config } from '../../../config';
 import { getDayOfWeek, isTimeInRange, getWeekStartDate } from '../../../utils/helpers';
@@ -38,11 +38,16 @@ export class CandidateFinder {
         excludeBookingId?: string,
         excludeTechnicianId?: string,
         tx?: DrizzleClient,
-        durationOverride?: number
+        durationOverride?: number,
+        attemptedTechnicianIds?: string[]
     ): Promise<TechnicianMatchCandidate[]> {
         const client = tx || db;
         const dayOfWeek = getDayOfWeek(scheduledDate);
         const targetWeekStart = getWeekStartDate(scheduledDate);
+
+        const excludeIds = new Set<string>();
+        if (excludeTechnicianId) excludeIds.add(excludeTechnicianId);
+        if (attemptedTechnicianIds) attemptedTechnicianIds.forEach(id => excludeIds.add(id));
 
         // Fetch service to get buffers for conflict checking inside
         const serviceRecord = await client.query.service.findFirst({
@@ -71,7 +76,7 @@ export class CandidateFinder {
                 eq(technician.status, 'ACTIVE'),
                 eq(technician.isAvailable, true),
                 eq(technician.isVerified, true),
-                excludeTechnicianId ? ne(technician.id, excludeTechnicianId) : undefined
+                excludeIds.size > 0 ? notInArray(technician.id, Array.from(excludeIds)) : undefined
             ),
             with: {
                 technicianServices: {

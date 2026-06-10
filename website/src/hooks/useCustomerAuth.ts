@@ -21,6 +21,9 @@ interface CustomerAuthState {
     initializeAuth: () => Promise<void>
 }
 
+// Module-level guard: ensures initializeAuth runs only once per app lifecycle
+let _authInitStarted = false;
+
 export const useCustomerAuthStore = create<CustomerAuthState>()((set) => ({
     customer: null,
     isAuthenticated: false,
@@ -33,10 +36,17 @@ export const useCustomerAuthStore = create<CustomerAuthState>()((set) => ({
             // Ignore logout error
         }
         setCsrfToken(null)
-        set({ customer: null, isAuthenticated: false })
+        // Reset guard so user can re-authenticate after logout
+        _authInitStarted = false;
+        set({ customer: null, isAuthenticated: false, isInitialized: false })
     },
     updateCustomer: (customer) => set({ customer }),
     initializeAuth: async () => {
+        // Guard: skip if already initialized or initialization is in progress
+        const { isInitialized } = useCustomerAuthStore.getState();
+        if (_authInitStarted || isInitialized) return;
+        _authInitStarted = true;
+
         try {
             const res = await api.get('/auth/me')
             if (res.data?.success && res.data?.data?.user) {

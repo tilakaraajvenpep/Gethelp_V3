@@ -348,7 +348,7 @@ export default function LiveMapPage() {
 
                 <div className="bg-card border border-border/60 p-4 rounded-2xl flex items-center justify-between shadow-sm">
                     <div>
-                        <p className="text-[10px] text-muted-foreground font-black uppercase tracking-widest">Bidding Orders</p>
+                        <p className="text-[10px] text-muted-foreground font-black uppercase tracking-widest">Pending Orders</p>
                         <h3 className="text-xl font-black text-amber-500 mt-1">{stats.pendingBookings}</h3>
                     </div>
                     <div className="w-9 h-9 bg-amber-500/10 text-amber-500 rounded-xl flex items-center justify-center">
@@ -435,7 +435,7 @@ export default function LiveMapPage() {
                             <div className="flex flex-col gap-1.5">
                                 {[
                                     { value: 'ALL', label: 'All Active Orders', bg: 'hover:bg-muted' },
-                                    { value: 'PENDING', label: '🔵 Bidding (Pending)', bg: 'hover:bg-blue-500/5' },
+                                    { value: 'PENDING', label: '🔵 Pending', bg: 'hover:bg-blue-500/5' },
                                     { value: 'ASSIGNED', label: '🟠 Confirmed / Assigned', bg: 'hover:bg-amber-500/5' },
                                     { value: 'IN_PROGRESS', label: '🔴 In Progress', bg: 'hover:bg-red-500/5' }
                                 ].map((opt) => (
