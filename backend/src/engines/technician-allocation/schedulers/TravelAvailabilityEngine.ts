@@ -2,6 +2,7 @@ import { db } from '../../../db';
 import { booking, tenant } from '../../../db/schema';
 import { eq, and, inArray } from 'drizzle-orm';
 import { calculateDistance } from '../../../utils/geolocation';
+import { formatDateYYYYMMDD } from '../../../utils/helpers';
 
 // ---------------------------------------------------------------------------
 // Types & Interfaces
@@ -190,7 +191,7 @@ export class TravelAvailabilityEngine {
         }
 
         // --- Priority 2: Previous job on the same day ---
-        const dateStr = scheduledDate.toISOString().split('T')[0];
+        const dateStr = formatDateYYYYMMDD(scheduledDate);
         const requestedStart = new Date(`${dateStr}T${scheduledTime}:00+05:30`);
 
         const dayBookings = await db.query.booking.findMany({
@@ -216,7 +217,7 @@ export class TravelAvailabilityEngine {
         let precedingLng: number | null = null;
 
         for (const b of dayBookings) {
-            const bDateStr = new Date(b.scheduledDate).toISOString().split('T')[0];
+            const bDateStr = formatDateYYYYMMDD(b.scheduledDate);
             if (bDateStr !== dateStr) continue;
 
             const bStart = new Date(`${bDateStr}T${b.scheduledTime}:00+05:30`);

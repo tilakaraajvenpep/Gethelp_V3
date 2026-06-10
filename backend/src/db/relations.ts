@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm/relations";
-import { booking, bookingBid, technician, scheduleConflict, technicianLeave, technicianCancellation, tenant, technicianService, service, category, bookingEvent, bookingAddon, addon, otpVerification, payment, payout, webhookLog, auditLog, technicianAvailability, customer } from "./schema";
+import { booking, bookingBid, technician, scheduleConflict, technicianLeave, technicianCancellation, tenant, technicianService, service, category, bookingEvent, bookingAddon, addon, otpVerification, payment, payout, webhookLog, auditLog, technicianAvailability, customer, bookingOffer } from "./schema";
 
 export const bookingBidRelations = relations(bookingBid, ({one}) => ({
 	booking: one(booking, {
@@ -19,6 +19,7 @@ export const bookingRelations = relations(booking, ({one, many}) => ({
 	bookingAddons: many(bookingAddon),
 	otpVerifications: many(otpVerification),
 	payments: many(payment),
+	bookingOffers: many(bookingOffer),
 	customer: one(customer, {
 		fields: [booking.customerId],
 		references: [customer.id]
@@ -33,6 +34,7 @@ export const bookingRelations = relations(booking, ({one, many}) => ({
 	}),
 }));
 
+
 export const technicianRelations = relations(technician, ({many}) => ({
 	bookingBids: many(bookingBid),
 	scheduleConflicts: many(scheduleConflict),
@@ -42,7 +44,9 @@ export const technicianRelations = relations(technician, ({many}) => ({
 	payouts: many(payout),
 	technicianAvailabilities: many(technicianAvailability),
 	bookings: many(booking),
+	bookingOffers: many(bookingOffer),
 }));
+
 
 export const scheduleConflictRelations = relations(scheduleConflict, ({one}) => ({
 	technician: one(technician, {
@@ -171,4 +175,15 @@ export const technicianAvailabilityRelations = relations(technicianAvailability,
 
 export const customerRelations = relations(customer, ({many}) => ({
 	bookings: many(booking),
+}));
+
+export const bookingOfferRelations = relations(bookingOffer, ({one}) => ({
+	booking: one(booking, {
+		fields: [bookingOffer.bookingId],
+		references: [booking.id]
+	}),
+	technician: one(technician, {
+		fields: [bookingOffer.technicianId],
+		references: [technician.id]
+	}),
 }));

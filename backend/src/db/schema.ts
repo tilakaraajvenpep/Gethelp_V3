@@ -13,6 +13,8 @@ export const payoutStatus = pgEnum("PayoutStatus", ['PENDING', 'APPROVED', 'PROC
 export const technicianCancelReason = pgEnum("TechnicianCancelReason", ['EMERGENCY', 'VEHICLE_ISSUE', 'OUT_OF_SERVICE_AREA', 'SAFETY_ISSUE', 'DOUBLE_BOOKED', 'OTHER'])
 export const technicianStatus = pgEnum("TechnicianStatus", ['PENDING', 'ACTIVE', 'INACTIVE', 'SUSPENDED'])
 export const webhookStatus = pgEnum("WebhookStatus", ['PENDING', 'SUCCESS', 'FAILED', 'RETRYING'])
+export const bookingOfferStatus = pgEnum("BookingOfferStatus", ['PENDING', 'ACCEPTED', 'DECLINED', 'EXPIRED', 'CLAIMED_BY_OTHER'])
+
 
 export const tenant = pgTable("Tenant", {
 	id: text().primaryKey().notNull(),
@@ -572,6 +574,28 @@ export const document = pgTable("Document", {
 	index("Document_entity_idx").using("btree", table.entityType.asc().nullsLast().op("text_ops"), table.entityId.asc().nullsLast().op("text_ops")),
 ]);
 
+export const bookingOffer = pgTable("BookingOffer", {
+	id: text().primaryKey().notNull(),
+	bookingId: text().notNull(),
+	technicianId: text().notNull(),
+	status: bookingOfferStatus().default('PENDING').notNull(),
+	expiresAt: timestamp({ precision: 3, mode: 'string' }).notNull(),
+	createdAt: timestamp({ precision: 3, mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+}, (table) => [
+	uniqueIndex("BookingOffer_bookingId_technicianId_key").using("btree", table.bookingId.asc().nullsLast().op("text_ops"), table.technicianId.asc().nullsLast().op("text_ops")),
+	index("BookingOffer_technicianId_idx").using("btree", table.technicianId.asc().nullsLast().op("text_ops")),
+	foreignKey({
+			columns: [table.bookingId],
+			foreignColumns: [booking.id],
+			name: "BookingOffer_bookingId_fkey"
+		}).onUpdate("cascade").onDelete("cascade"),
+	foreignKey({
+			columns: [table.technicianId],
+			foreignColumns: [technician.id],
+			name: "BookingOffer_technicianId_fkey"
+		}).onUpdate("cascade").onDelete("cascade"),
+]);
+
 // Enum type exports for consumer code
 export type AddonStatus = typeof addonStatus.enumValues[number];
 export type BookingEventType = typeof bookingEventType.enumValues[number];
@@ -585,3 +609,5 @@ export type PayoutStatus = typeof payoutStatus.enumValues[number];
 export type TechnicianCancelReason = typeof technicianCancelReason.enumValues[number];
 export type TechnicianStatus = typeof technicianStatus.enumValues[number];
 export type WebhookStatus = typeof webhookStatus.enumValues[number];
+export type BookingOfferStatus = typeof bookingOfferStatus.enumValues[number];
+

@@ -2,6 +2,7 @@ import { DrizzleClient, db } from '../../../db';
 import { service, booking, technician } from '../../../db/schema';
 import { eq, and, ne, inArray } from 'drizzle-orm';
 import { ReservationCalculator } from '../schedulers/ReservationCalculator';
+import { formatDateYYYYMMDD } from '../../../utils/helpers';
 import { TravelAvailabilityEngine } from '../schedulers/TravelAvailabilityEngine';
 
 export class ConflictValidator {
@@ -81,7 +82,7 @@ export class ConflictValidator {
         }) : null;
 
         for (const B_exist of existingBookings) {
-            const dateExistStr = new Date(B_exist.scheduledDate).toISOString().split('T')[0];
+            const dateExistStr = formatDateYYYYMMDD(B_exist.scheduledDate);
             const startExist = new Date(`${dateExistStr}T${B_exist.scheduledTime}:00+05:30`);
             
             let endExist: Date;

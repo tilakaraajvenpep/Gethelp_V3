@@ -24,14 +24,28 @@ export const authenticate = async (
             token = authHeader.slice(7);
         }
         if (!token) {
-            // Prefer admin-namespaced cookie to avoid collision with customer cookie
-            // (both apps may share the same host:port on localhost subdomains)
-            token = req.cookies?.gh_admin_access_token || req.cookies?.gh_access_token;
+            // Determine expected token namespace based on request path and host/port
+            const url = req.originalUrl || req.url || '';
+            const rawHost = (req.headers['x-forwarded-host'] as string) || req.headers.host || '';
+            
+            const isAdminPath = url.includes('/api/v1/admin') || url.includes('/api/v1/superadmin');
+            const isAdminHost = rawHost.includes('admin') || rawHost.endsWith(':3001');
+
+            if (isAdminPath || (url.includes('/api/v1/auth/') && isAdminHost)) {
+                token = req.cookies?.gh_admin_access_token || req.cookies?.gh_access_token;
+            } else {
+                token = req.cookies?.gh_access_token || req.cookies?.gh_admin_access_token;
+            }
         }
         
-        logger.info(`[Auth Middleware] URL: ${req.originalUrl || req.url}, Host: ${req.headers.host}, X-Forwarded-Host: ${req.headers['x-forwarded-host']}, Cookies: ${JSON.stringify(req.cookies)}, TenantID: ${req.tenantId}`);
+        const tokenSource = authHeader?.startsWith('Bearer ') 
+            ? 'header' 
+            : (token === req.cookies?.gh_admin_access_token ? 'gh_admin_access_token cookie' : (token === req.cookies?.gh_access_token ? 'gh_access_token cookie' : 'none'));
+
+        logger.info(`[Auth Middleware] URL: ${req.originalUrl || req.url}, Host: ${req.headers.host}, X-Forwarded-Host: ${req.headers['x-forwarded-host']}, Cookies: ${JSON.stringify(req.cookies)}, authHeader: ${authHeader ? 'present' : 'absent'}, resolvedTokenSource: ${tokenSource}, TenantID: ${req.tenantId}`);
 
         if (!token) {
+            logger.warn(`[Auth Middleware] No token resolved for URL: ${req.originalUrl || req.url}`);
             res.status(401).json({
                 success: false,
                 error: 'No token provided',
@@ -41,6 +55,7 @@ export const authenticate = async (
 
         try {
             const decoded = verifyAccessToken(token);
+            logger.info(`[Auth Middleware] Token verified. UserID: ${decoded.userId}, Role: ${decoded.role}, TenantID: ${decoded.tenantId}`);
 
             // Validate token type claim
             if (decoded.tokenType !== 'access') {
@@ -165,7 +180,16 @@ export const validateCsrf = (req: AuthRequest, res: Response, next: NextFunction
         token = authHeader.slice(7);
     }
     if (!token) {
-        token = req.cookies?.gh_access_token;
+        const url = req.originalUrl || req.url || '';
+        const rawHost = (req.headers['x-forwarded-host'] as string) || req.headers.host || '';
+        const isAdminPath = url.includes('/api/v1/admin') || url.includes('/api/v1/superadmin');
+        const isAdminHost = rawHost.includes('admin') || rawHost.endsWith(':3001');
+
+        if (isAdminPath || (url.includes('/api/v1/auth/') && isAdminHost)) {
+            token = req.cookies?.gh_admin_access_token || req.cookies?.gh_access_token;
+        } else {
+            token = req.cookies?.gh_access_token || req.cookies?.gh_admin_access_token;
+        }
     }
 
     if (!token) {

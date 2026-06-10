@@ -66,8 +66,8 @@ export const useTechnicianStore = create<TechnicianStore>((set, get) => ({
             const response = await apiClient.post('/auth/technician/login-simple', { phone, email, tenantSlug });
             
             if (response.data.success) {
-                const { technician } = response.data.data;
-                set({ technician, isAuthenticated: true });
+                const { technician, accessToken } = response.data.data;
+                set({ technician: { ...technician, token: accessToken }, isAuthenticated: true });
                 
                 const resolvedSlug = technician.tenant?.slug || tenantSlug || '';
                 if (resolvedSlug) {
@@ -97,8 +97,8 @@ export const useTechnicianStore = create<TechnicianStore>((set, get) => ({
             });
             
             if (response.data.success) {
-                const { technician } = response.data.data;
-                set({ technician, isAuthenticated: true, notifications: [] });
+                const { technician, accessToken } = response.data.data;
+                set({ technician: { ...technician, token: accessToken }, isAuthenticated: true, notifications: [] });
                 
                 const resolvedSlug = technician.tenant?.slug || tenantSlug || '';
                 if (resolvedSlug) {
@@ -133,7 +133,8 @@ export const useTechnicianStore = create<TechnicianStore>((set, get) => ({
                     set({ technician: null, isAuthenticated: false, isInitialized: true });
                     return;
                 }
-                set({ technician, isAuthenticated: true, isInitialized: true });
+                const token = response.data.data.accessToken;
+                set({ technician: { ...technician, token }, isAuthenticated: true, isInitialized: true });
                 
                 try {
                     const csrfRes = await apiClient.get('/auth/csrf-token');

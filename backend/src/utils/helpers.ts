@@ -147,3 +147,20 @@ export const isTimeIntervalOverlapping = (
 ): boolean => {
     return startAMin < endBMin && endAMin > startBMin;
 };
+
+/**
+ * Extract YYYY-MM-DD date string timezone-safely from a Date object or string.
+ * If a string is passed, directly extracts the leading YYYY-MM-DD.
+ * If a Date is passed, formats it using local calendar components.
+ */
+export const formatDateYYYYMMDD = (date: Date | string): string => {
+    if (typeof date === 'string') {
+        const match = date.match(/^\d{4}-\d{2}-\d{2}/);
+        if (match) return match[0];
+    }
+    const d = new Date(date);
+    const year = d.getFullYear();
+    const month = (d.getMonth() + 1).toString().padStart(2, '0');
+    const day = d.getDate().toString().padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};

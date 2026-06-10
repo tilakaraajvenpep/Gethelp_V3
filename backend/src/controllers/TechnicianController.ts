@@ -1,7 +1,7 @@
 import { Response } from 'express';
 import crypto from 'crypto';
 import { db } from '../db';
-import { technician, technicianService, technicianAvailability, booking, payout, tenant, service } from '../db/schema';
+import { technician, technicianService, technicianAvailability, booking, payout, tenant, service, bookingOffer as bookingOfferTable } from '../db/schema';
 import { eq, and, inArray, desc, asc, sum, sql, isNull, gte, lte } from 'drizzle-orm';
 import { TenantRequest } from '../middleware/tenant';
 import logger from '../config/logger';
@@ -1014,6 +1014,69 @@ class TechnicianController {
             });
         }
     }
+
+    /**
+     * Get active non-expired pending booking offers for a technician
+     */
+    async getPendingOffers(req: TenantRequest, res: Response): Promise<void> {
+        try {
+            const { id } = req.params;
+
+            const offers = await db.query.bookingOffer.findMany({
+                where: and(
+                    eq(bookingOfferTable.technicianId, id),
+                    eq(bookingOfferTable.status, 'PENDING'),
+                    sql`${bookingOfferTable.expiresAt} > ${new Date().toISOString()}`
+                ),
+                with: {
+                    booking: {
+                        with: {
+                            service: true,
+                            customer: true
+                        }
+                    }
+                }
+            });
+
+            // Map to include fields the technician app expects
+            const data = offers.map(o => ({
+                id: o.id,
+                bookingId: o.bookingId,
+                technicianId: o.technicianId,
+                status: o.status,
+                expiresAt: o.expiresAt,
+                createdAt: o.createdAt,
+                booking: o.booking ? {
+                    id: o.booking.id,
+                    bookingNumber: o.booking.bookingNumber,
+                    scheduledDate: o.booking.scheduledDate,
+                    scheduledTime: o.booking.scheduledTime,
+                    serviceAddress: o.booking.serviceAddress,
+                    totalAmount: o.booking.totalAmount,
+                    service: o.booking.service ? {
+                        name: o.booking.service.name
+                    } : null,
+                    customer: o.booking.customer ? {
+                        firstName: o.booking.customer.firstName,
+                        lastName: o.booking.customer.lastName,
+                        phone: o.booking.customer.phone
+                    } : null
+                } : null
+            }));
+
+            res.json({
+                success: true,
+                data
+            });
+        } catch (error: any) {
+            logger.error('Get pending offers error:', error);
+            res.status(500).json({
+                success: false,
+                error: error.message,
+            });
+        }
+    }
 }
+
 
 export default new TechnicianController();

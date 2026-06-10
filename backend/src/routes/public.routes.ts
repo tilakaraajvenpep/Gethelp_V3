@@ -82,6 +82,7 @@ router.get('/tenants/verify/:slug', async (req, res) => {
                 servicePhone: true,
                 serviceEmail: true,
                 serviceWhatsapp: true,
+                logoUrl: true,
             }
         });
 

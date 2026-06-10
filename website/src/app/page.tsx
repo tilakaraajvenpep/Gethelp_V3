@@ -290,7 +290,7 @@ export default async function HomePage({ searchParams }: { searchParams?: { tena
                     {/* Hero Info */}
                     <div className="space-y-6">
                         <div className="inline-flex items-center gap-1.5 bg-[#F5A623]/20 text-[#F5A623] rounded-full px-4 py-1 text-sm font-semibold">
-                            <span>⭐</span> Voted #1 Home Service Platform
+                            <span>⭐</span> Voted #1 {tenantDetails?.name || 'Home Service'} Platform
                         </div>
                         <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold tracking-tight leading-none font-serif">
                             Need Help at Home?<br />
@@ -577,7 +577,7 @@ export default async function HomePage({ searchParams }: { searchParams?: { tena
                     <div className="flex items-center gap-3">
                         <div className="text-3xl font-serif text-white">{tenantDetails?.name ? tenantDetails.name : 'Service Platform'}</div>
                         <div className="h-4 w-px bg-white/20"></div>
-                        <p className="text-xs text-white/60">India's most trusted home services platform</p>
+                        <p className="text-xs text-white/60">India's most trusted {tenantDetails?.name || 'home services'} platform</p>
                     </div>
                     <div className="flex flex-wrap gap-4 justify-center">
                         <span className="bg-white/5 px-4 py-1.5 rounded-full text-xs font-semibold text-white/80 flex items-center gap-1.5">

@@ -1,3 +1,5 @@
+import { formatDateYYYYMMDD } from '../../../utils/helpers';
+
 export interface ReservationDates {
     scheduledStart: Date;
     reservedUntil: Date;
@@ -23,7 +25,7 @@ export class ReservationCalculator {
         const travel = travelBuffer !== undefined ? travelBuffer : 30;
         const totalDuration = duration + safety + travel;
 
-        const yyyymmdd = new Date(scheduledDate).toISOString().split('T')[0];
+        const yyyymmdd = formatDateYYYYMMDD(scheduledDate);
         // Timezone is +05:30 matching the existing codebase
         const scheduledStart = new Date(`${yyyymmdd}T${scheduledTime}:00+05:30`);
         const reservedUntil = new Date(scheduledStart.getTime() + totalDuration * 60 * 1000);

@@ -3,6 +3,7 @@ import { DrizzleClient, db } from '../../../db';
 import { booking, scheduleConflict, bookingEvent, bookingBid } from '../../../db/schema';
 import { eq, and, inArray, asc } from 'drizzle-orm';
 import logger from '../../../config/logger';
+import { formatDateYYYYMMDD } from '../../../utils/helpers';
 
 export class ScheduleRevalidator {
     /**
@@ -30,7 +31,7 @@ export class ScheduleRevalidator {
 
         for (let i = 0; i < bookings.length; i++) {
             const b1 = bookings[i];
-            const dateStr1 = new Date(b1.scheduledDate).toISOString().split('T')[0];
+            const dateStr1 = formatDateYYYYMMDD(b1.scheduledDate);
             const start1 = new Date(`${dateStr1}T${b1.scheduledTime}:00+05:30`);
             
             const dur1 = b1.baseDuration || 60;
@@ -40,7 +41,7 @@ export class ScheduleRevalidator {
 
             for (let j = i + 1; j < bookings.length; j++) {
                 const b2 = bookings[j];
-                const dateStr2 = new Date(b2.scheduledDate).toISOString().split('T')[0];
+                const dateStr2 = formatDateYYYYMMDD(b2.scheduledDate);
                 const start2 = new Date(`${dateStr2}T${b2.scheduledTime}:00+05:30`);
                 
                 const dur2 = b2.baseDuration || 60;
@@ -114,7 +115,7 @@ export class ScheduleRevalidator {
                 continue;
             }
 
-            const bidDateStr = new Date(bid.booking.scheduledDate).toISOString().split('T')[0];
+            const bidDateStr = formatDateYYYYMMDD(bid.booking.scheduledDate);
             const bidStart = new Date(`${bidDateStr}T${bid.booking.scheduledTime}:00+05:30`);
             const bidDur = bid.booking.baseDuration || 60;
             const bidSaf = bid.booking.safetyBuffer !== null ? bid.booking.safetyBuffer : (bid.booking.service?.bufferTime || 0);
@@ -124,7 +125,7 @@ export class ScheduleRevalidator {
             let bidConflicts = false;
 
             for (const activeB of activeBookings) {
-                const activeDateStr = new Date(activeB.scheduledDate).toISOString().split('T')[0];
+                const activeDateStr = formatDateYYYYMMDD(activeB.scheduledDate);
                 const activeStart = new Date(`${activeDateStr}T${activeB.scheduledTime}:00+05:30`);
                 const activeDur = activeB.baseDuration || 60;
                 const activeSaf = activeB.safetyBuffer !== null ? activeB.safetyBuffer : (activeB.service?.bufferTime || 0);

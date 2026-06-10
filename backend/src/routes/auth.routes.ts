@@ -1158,10 +1158,18 @@ const parseDbTimestamp = (str: string | null): number => {
 router.post('/refresh', async (req, res) => {
     try {
         // Prioritize X-Refresh-Token header over cookie (avoids port/cookie collision on localhost)
-        // Also try admin-namespaced cookie before falling back to customer cookie
-        const token = (req.headers['x-refresh-token'] as string)
-            || req.cookies?.gh_admin_refresh_token
-            || req.cookies?.gh_refresh_token;
+        // Match namespace based on expected host/port
+        const rawHost = (req.headers['x-forwarded-host'] as string) || req.headers.host || '';
+        const isAdminHost = rawHost.includes('admin') || rawHost.endsWith(':3001');
+
+        let token = req.headers['x-refresh-token'] as string;
+        if (!token) {
+            if (isAdminHost) {
+                token = req.cookies?.gh_admin_refresh_token || req.cookies?.gh_refresh_token;
+            } else {
+                token = req.cookies?.gh_refresh_token || req.cookies?.gh_admin_refresh_token;
+            }
+        }
         if (!token) {
             return res.status(401).json({ success: false, error: 'No refresh token provided' });
         }
@@ -1431,12 +1439,27 @@ router.get('/me', (req, res, next) => {
             return res.status(404).json({ success: false, error: 'Profile not found' });
         }
 
+        const rawHost = (req.headers['x-forwarded-host'] as string) || req.headers.host || '';
+        const isAdminHost = rawHost.includes('admin') || rawHost.endsWith(':3001');
+
+        let accessToken;
+        if (req.headers.authorization?.startsWith('Bearer ')) {
+            accessToken = req.headers.authorization.slice(7);
+        } else {
+            if (isAdminHost) {
+                accessToken = req.cookies?.gh_admin_access_token || req.cookies?.gh_access_token;
+            } else {
+                accessToken = req.cookies?.gh_access_token || req.cookies?.gh_admin_access_token;
+            }
+        }
         return res.json({
             success: true,
             data: {
-                user: profile
+                user: profile,
+                accessToken
             }
         });
+
     } catch (error: any) {
         return res.status(500).json({ success: false, error: error.message });
     }

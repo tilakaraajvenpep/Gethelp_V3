@@ -1,9 +1,11 @@
 'use client';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useTenantUrl } from '@/hooks/useTenantUrl';
 import { ArrowLeft, CheckCircle, Users, Shield, Clock } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import axios from 'axios';
+import api from '@/api/client';
+
+import { getTenantFromHost } from '@/utils/tenantResolver';
 
 function getTenantSlugFromCookie(): string {
     if (typeof document === 'undefined') return 'demo';
@@ -14,20 +16,28 @@ function getTenantSlugFromCookie(): string {
 export default function AboutPage() {
     const url = useTenantUrl();
     const [tenantName, setTenantName] = useState<string | null>(null);
+    const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
     useEffect(() => {
-        const slug = getTenantSlugFromCookie();
+        const hostSlug = getTenantFromHost();
+        const cookieSlug = getTenantSlugFromCookie();
+        const slug = hostSlug || cookieSlug;
         if (!slug || slug === 'demo') return;
-        axios.get(`http://localhost:3000/api/v1/public/tenants/verify/${slug}`, {
-                headers: {
-                    'x-tenant-id': slug,
-                    'x-tenant-slug': slug,
-                }
-            })
-
+        api.get(`/public/tenants/verify/${slug}`)
             .then(res => {
-                if (res.data.success && res.data.data?.name) {
-                    setTenantName(res.data.data.name);
+                if (res.data.success && res.data.data) {
+                    const name = res.data.data.name;
+                    const logo = res.data.data.logoUrl;
+                    setTenantName(name);
+                    if (logo) {
+                        if (logo.startsWith('http://') || logo.startsWith('https://') || logo.startsWith('data:')) {
+                            setLogoUrl(logo);
+                        } else {
+                            setLogoUrl(`http://localhost:3000${logo.startsWith('/') ? '' : '/'}${logo}`);
+                        }
+                    } else {
+                        setLogoUrl(null);
+                    }
                 }
             })
             .catch(() => {});
@@ -46,6 +56,13 @@ export default function AboutPage() {
                             Back to Home
                         </Link>
                         <div className="flex items-center space-x-2">
+                            {logoUrl && (
+                                <img
+                                    src={logoUrl}
+                                    alt={name}
+                                    className="w-8 h-8 rounded-lg object-cover border border-gray-200/80 shadow-sm"
+                                />
+                            )}
                             <span className="text-xl font-bold text-gray-900">{name}</span>
                         </div>
                     </div>

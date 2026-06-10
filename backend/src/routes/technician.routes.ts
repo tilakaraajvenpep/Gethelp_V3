@@ -96,11 +96,19 @@ router.post('/:id/leaves', (req, res) => TechnicianLeaveController.createLeave(r
 router.delete('/:id/leaves/:leaveId', (req, res) => TechnicianLeaveController.deleteLeave(req as any, res));
 
 /**
+ * @route   GET /api/v1/technicians/:id/pending-offers
+ * @desc    Get pending offers for technician
+ * @access  API Key
+ */
+router.get('/:id/pending-offers', (req, res) => TechnicianController.getPendingOffers(req as any, res));
+
+/**
  * @route   GET /api/v1/technicians/:id
  * @desc    Get technician profile
  * @access  API Key
  */
 router.get('/:id', (req, res) => TechnicianController.getTechnician(req as any, res));
+
 
 /**
  * @route   PATCH /api/v1/technicians/:id

@@ -191,8 +191,105 @@ export default function DashboardPage() {
         setTimeout(() => setToast(null), 4500);
     };
 
+    const [pendingOffers, setPendingOffers] = useState<any[]>([]);
+    const [claimingId, setClaimingId] = useState<string | null>(null);
+
+    const activeOffer = useMemo(() => {
+        return pendingOffers.find(o => new Date(o.expiresAt).getTime() > Date.now());
+    }, [pendingOffers]);
+
+    const playChime = () => {
+        try {
+            const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+            if (!AudioContextClass) return;
+            const ctx = new AudioContextClass();
+            const playTone = (freq: number, start: number, duration: number) => {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(freq, start);
+                gain.gain.setValueAtTime(0.3, start);
+                gain.gain.exponentialRampToValueAtTime(0.001, start + duration);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(start);
+                osc.stop(start + duration);
+            };
+            const now = ctx.currentTime;
+            playTone(587.33, now, 0.4); // D5
+            playTone(880, now + 0.15, 0.6); // A5
+        } catch (err) {
+            console.error('Failed to play synthesized chime:', err);
+        }
+    };
+
+    const chimeIntervalRef = useRef<any>(null);
+    useEffect(() => {
+        const hasPending = pendingOffers.some(o => new Date(o.expiresAt).getTime() > Date.now());
+        if (hasPending) {
+            if (!chimeIntervalRef.current) {
+                playChime();
+                chimeIntervalRef.current = setInterval(playChime, 4000);
+            }
+        } else {
+            if (chimeIntervalRef.current) {
+                clearInterval(chimeIntervalRef.current);
+                chimeIntervalRef.current = null;
+            }
+        }
+        return () => {
+            if (chimeIntervalRef.current) {
+                clearInterval(chimeIntervalRef.current);
+                chimeIntervalRef.current = null;
+            }
+        };
+    }, [pendingOffers]);
+
+    useEffect(() => {
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+    }, []);
+
+    const triggerNotification = (title: string, body: string) => {
+        if ('Notification' in window && Notification.permission === 'granted' && document.hidden) {
+            new Notification(title, { body, icon: '/favicon.ico' });
+        }
+    };
+
+    const handleClaimOffer = async (bookingId: string) => {
+        if (!technician) return;
+        setClaimingId(bookingId);
+        try {
+            await apiClient.patch(`/bookings/${bookingId}/accept`, { technicianId: technician.id });
+            showToast('success', 'Job claimed successfully!');
+            setPendingOffers(prev => prev.filter(o => o.bookingId !== bookingId));
+            fetchBookings();
+        } catch (e: any) {
+            showAlert({
+                title: 'Claim Failed',
+                message: e.response?.data?.error || 'Failed to claim job. It might have been claimed by another technician.',
+                type: 'error'
+            });
+            setPendingOffers(prev => prev.filter(o => o.bookingId !== bookingId));
+        } finally {
+            setClaimingId(null);
+        }
+    };
+
+    const handleDeclineOffer = async (bookingId: string) => {
+        if (!technician) return;
+        try {
+            await apiClient.patch(`/bookings/${bookingId}/reject`, { technicianId: technician.id });
+            setPendingOffers(prev => prev.filter(o => o.bookingId !== bookingId));
+        } catch (e) {
+            setPendingOffers(prev => prev.filter(o => o.bookingId !== bookingId));
+        }
+    };
+
     const prevBookingsRef = useRef<Booking[]>([]);
     const isInitialFetchRef = useRef<boolean>(true);
+
 
     const sortedBookings = useMemo(() => {
         const pri = (s: string) => s === 'COMPLETED' ? 2 : s === 'CANCELLED' ? 3 : 1;
@@ -251,13 +348,42 @@ export default function DashboardPage() {
                 }
             })();
 
-            console.log('🔌 Connecting to WebSocket:', wsUrl);
-            socket = new WebSocket(wsUrl);
+            const tokenQuery = technician?.token ? `?token=${technician.token}` : '';
+            const finalWsUrl = `${wsUrl}${tokenQuery}`;
+            console.log('🔌 Connecting to WebSocket:', finalWsUrl);
+            socket = new WebSocket(finalWsUrl);
 
             socket.onmessage = (event) => {
                 try {
                     const payload = JSON.parse(event.data);
-                    if (payload.event === 'NEW_BIDDING_AVAILABLE') {
+                    if (payload.event === 'NEW_BOOKING_REQUEST') {
+                        console.log('🆕 New booking offer received via WebSocket!', payload.data);
+                        setPendingOffers(prev => {
+                            if (prev.some(o => o.bookingId === payload.data.bookingId)) return prev;
+                            const newOffer = {
+                                id: payload.data.id || Math.random().toString(),
+                                bookingId: payload.data.bookingId,
+                                status: 'PENDING',
+                                expiresAt: payload.data.expiresAt,
+                                booking: {
+                                    id: payload.data.bookingId,
+                                    bookingNumber: payload.data.bookingNumber,
+                                    totalAmount: payload.data.budget,
+                                    service: { name: payload.data.serviceType },
+                                    distance: payload.data.distance
+                                }
+                            };
+                            return [newOffer, ...prev];
+                        });
+                        triggerNotification(
+                            'New Job Offer!',
+                            `${payload.data.serviceType} (Budget: ₹${payload.data.budget}) is available to claim.`
+                        );
+                    } else if (payload.event === 'BOOKING_CLAIMED') {
+                        console.log('🔒 Booking claimed by someone else:', payload.data);
+                        setPendingOffers(prev => prev.filter(o => o.bookingId !== payload.data.bookingId));
+                        showToast('info', 'Job has been claimed by another technician');
+                    } else if (payload.event === 'NEW_BIDDING_AVAILABLE') {
                         // Check if it belongs to the current technician's tenant
                         if (payload.data && payload.data.tenantId === technician.tenantId) {
                             console.log('🎉 Live bid update received via WebSocket!', payload.data);
@@ -302,6 +428,7 @@ export default function DashboardPage() {
                 }
             };
 
+
             socket.onclose = () => {
                 console.log('🔌 WebSocket connection closed.');
                 if (!isDisposed) {
@@ -333,9 +460,10 @@ export default function DashboardPage() {
         if (!technician) return;
         if (showRefresh) setRefreshing(true);
         try {
-            const [bRes, bidRes] = await Promise.all([
+            const [bRes, bidRes, offersRes] = await Promise.all([
                 apiClient.get(`/technicians/${technician.id}/bookings`),
                 apiClient.get(`/bookings/available-bids?technicianId=${technician.id}`),
+                apiClient.get(`/technicians/${technician.id}/pending-offers`),
             ]);
             const sort = (list: any[]) => [...list].sort((a, b) => {
                 const pa = a.status === 'COMPLETED' ? 2 : a.status === 'CANCELLED' ? 3 : 1;
@@ -349,6 +477,8 @@ export default function DashboardPage() {
             const sortedNewBookings = sort(bRes.data.data || []);
             setBookings(sortedNewBookings);
             setAvailableBids(sort(bidRes.data.data || []));
+            setPendingOffers(offersRes.data.data || []);
+
 
             if (isInitialFetchRef.current) {
                 isInitialFetchRef.current = false;
@@ -1568,7 +1698,81 @@ export default function DashboardPage() {
                 </div>
             )}
 
+            {activeOffer && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-md animate-fadeIn">
+                    <div className="relative w-full max-w-md mx-4 overflow-hidden rounded-3xl bg-white/95 border border-white/20 p-6 shadow-2xl backdrop-blur-xl transition-all duration-300 transform scale-100">
+                        <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-orange-500 via-rose-500 to-amber-500 animate-pulse" />
+                        
+                        <div className="flex justify-between items-start mb-4">
+                            <div>
+                                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-black bg-orange-100 text-orange-700 animate-bounce">
+                                    🔥 Urgent Offer
+                                </span>
+                                <h3 className="text-2xl font-black text-slate-900 mt-2">New Booking Request</h3>
+                            </div>
+                            <button 
+                                onClick={() => handleDeclineOffer(activeOffer.bookingId)}
+                                className="p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+                        
+                        <div className="bg-slate-50/80 border border-slate-100 p-4 rounded-2xl mb-6 text-slate-800">
+                            <div className="flex justify-between items-center mb-3">
+                                <span className="text-sm font-semibold text-slate-500">Service Type</span>
+                                <span className="text-base font-bold text-slate-950">{activeOffer.booking?.service?.name}</span>
+                            </div>
+                            <div className="flex justify-between items-center mb-3">
+                                <span className="text-sm font-semibold text-slate-500">Est. Budget</span>
+                                <span className="text-lg font-black text-[#1A56FF]">₹{activeOffer.booking?.totalAmount?.toLocaleString()}</span>
+                            </div>
+                            <div className="flex justify-between items-center">
+                                <span className="text-sm font-semibold text-slate-500">Distance</span>
+                                <span className="text-base font-bold text-slate-950">
+                                    📍 {activeOffer.booking?.distance != null ? `${Number(activeOffer.booking.distance).toFixed(1)} km away` : 'Within radius'}
+                                </span>
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col items-center justify-center p-4 bg-orange-50/60 border border-orange-100/60 rounded-2xl mb-6">
+                            <span className="text-xs font-bold text-orange-600 uppercase tracking-widest mb-1">Time Left to Claim</span>
+                            <CountdownTimer 
+                                endTime={activeOffer.expiresAt} 
+                                onExpire={() => {
+                                    setPendingOffers(prev => prev.filter(o => o.bookingId !== activeOffer.bookingId));
+                                }} 
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-3">
+                            <button
+                                onClick={() => handleDeclineOffer(activeOffer.bookingId)}
+                                className="w-full py-3.5 px-4 rounded-2xl border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-50 active:bg-slate-100 transition-all cursor-pointer text-center"
+                            >
+                                Decline
+                            </button>
+                            <button
+                                onClick={() => handleClaimOffer(activeOffer.bookingId)}
+                                disabled={claimingId === activeOffer.bookingId}
+                                className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-orange-500 to-rose-500 text-white font-black text-sm hover:from-orange-600 hover:to-rose-600 active:scale-[0.98] shadow-lg shadow-orange-500/20 disabled:opacity-50 transition-all cursor-pointer flex items-center justify-center gap-2"
+                            >
+                                {claimingId === activeOffer.bookingId ? (
+                                    <>
+                                        <Loader2 className="w-4 h-4 animate-spin" />
+                                        Claiming...
+                                    </>
+                                ) : (
+                                    'Claim Job'
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* ── TOAST NOTIFICATION ─────────────────────────────────────── */}
+
             {toast && (
                 <div
                     className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] flex items-center gap-3 px-5 py-3.5 rounded-2xl shadow-2xl text-sm font-bold max-w-sm w-full mx-4 animate-slideUp transition-all ${

@@ -1,9 +1,9 @@
 import crypto from 'crypto';
 import { db } from '../db';
-import { booking, service, addon, bookingAddon, bookingEvent, technician, technicianCancellation, payout } from '../db/schema';
-import { eq, and, inArray, sql, desc } from 'drizzle-orm';
+import { booking, service, addon, bookingAddon, bookingEvent, technician, technicianCancellation, payout, bookingOffer } from '../db/schema';
+import { eq, and, inArray, sql, desc, isNull, ne } from 'drizzle-orm';
 import { BookingStatus, BookingEventType } from '../db/schema';
-import { generateBookingNumber } from '../utils/helpers';
+import { generateBookingNumber, formatDateYYYYMMDD } from '../utils/helpers';
 import { geocodeAddress } from '../utils/geocoder';
 import TechnicianMatchingService from './TechnicianMatchingService';
 import WebhookService from './WebhookService';
@@ -13,6 +13,9 @@ import logger from '../config/logger';
 import WebSocketService from './WebSocketService';
 import TechnicianAvailabilityService from './TechnicianAvailabilityService';
 import { eventBus } from '../utils/eventBus';
+import { CandidateFinder } from '../engines/technician-allocation/utils/CandidateFinder';
+import { ConflictValidator } from '../engines/technician-allocation/validators/ConflictValidator';
+
 
 export type TechnicianCancelReasonType =
     | 'EMERGENCY'
@@ -80,7 +83,7 @@ export class BookingService {
         const totalDuration = (serviceRecord.baseDuration || 60) + addonsDuration;
         const totalBookingDuration = totalDuration + safetyBuffer + travelBuffer;
 
-        const yyyymmdd = new Date(data.scheduledDate).toISOString().split('T')[0];
+        const yyyymmdd = formatDateYYYYMMDD(data.scheduledDate);
         const scheduledStart = new Date(`${yyyymmdd}T${data.scheduledTime}:00+05:30`);
         const reservedUntil = new Date(scheduledStart.getTime() + totalBookingDuration * 60 * 1000);
 
@@ -188,45 +191,55 @@ export class BookingService {
         };
 
         // Try to auto-assign technician if not manually picked - now starts a bidding round
+        // Try to auto-assign technician if not manually picked - notify eligible candidates
         if (!data.technicianId) {
-            // Set bidding ends at 10 minutes from now
-            const biddingEndsAt = new Date(Date.now() + 10 * 60 * 1000);
-            await db.update(booking)
-                .set({
-                    biddingEndsAt: biddingEndsAt.toISOString(),
-                    updatedAt: new Date().toISOString(),
-                })
-                .where(eq(booking.id, bookingRecord.id));
+            try {
+                // Find candidates using CandidateFinder
+                const candidates = await CandidateFinder.findCandidates(
+                    data.tenantId || 'demo-tenant-uuid',
+                    data.serviceId,
+                    serviceLatitude || null,
+                    serviceLongitude || null,
+                    data.scheduledDate,
+                    data.scheduledTime
+                );
 
-            const updatedBooking = await db.query.booking.findFirst({
-                where: eq(booking.id, bookingRecord.id),
-                with: {
-                    service: true,
-                    customer: true,
-                    bookingBids: {
-                        with: {
-                            technician: true,
+                const expiresAt = new Date(Date.now() + 90 * 1000).toISOString(); // 90 seconds expiry
+
+                // Create BookingOffer records
+                for (const candidate of candidates) {
+                    await db.insert(bookingOffer).values({
+                        id: crypto.randomUUID(),
+                        bookingId: bookingRecord.id,
+                        technicianId: candidate.technicianId,
+                        status: 'PENDING',
+                        expiresAt,
+                        createdAt: new Date().toISOString()
+                    });
+
+                    // Send the real-time event targeted via WebSocket
+                    WebSocketService.sendToTechnician(candidate.technicianId, {
+                        event: 'NEW_BOOKING_REQUEST',
+                        data: {
+                            bookingId: bookingRecord.id,
+                            bookingNumber: bookingRecord.bookingNumber,
+                            expiresAt,
+                            serviceType: serviceRecord.name,
+                            budget: totalAmount,
+                            distance: candidate.distance,
                         }
-                    }
+                    });
                 }
-            });
 
-            const mappedUpdatedBooking = updatedBooking ? {
-                ...updatedBooking,
-                bids: updatedBooking.bookingBids,
-            } : null;
-
-            logger.info(`Bidding started for booking ${bookingRecord.bookingNumber}`);
-
-            // Broadcast real-time update to all connected WebSocket clients
-            WebSocketService.broadcast({
-                event: 'NEW_BIDDING_AVAILABLE',
-                data: mappedUpdatedBooking
-            });
+                logger.info(`Notified ${candidates.length} candidate technicians for booking ${bookingRecord.bookingNumber}`);
+            } catch (err: any) {
+                logger.error(`Failed to find or notify candidates for booking ${bookingRecord.bookingNumber}: ${err.message}`);
+            }
         } else if (data.technicianId) {
             // Send notification to the manually picked technician
             await WebhookService.notifyTechnicianAssignment(bookingRecord.id);
         }
+
 
         logger.info(`Booking created: ${bookingRecord.bookingNumber}`);
 
@@ -323,35 +336,104 @@ export class BookingService {
             throw new Error('Booking not found');
         }
 
-        if (bookingRecord.technicianId !== technicianId) {
-            throw new Error('Technician not assigned to this booking');
-        }
+        await db.transaction(async (tx) => {
+            // Re-validate availability/conflicts inside transaction
+            const conflictCheck = await ConflictValidator.checkConflict(
+                technicianId,
+                new Date(bookingRecord.scheduledDate),
+                bookingRecord.scheduledTime,
+                bookingRecord.serviceId,
+                undefined,
+                tx
+            );
+            if (conflictCheck.hasConflict) {
+                throw new Error(conflictCheck.error || 'Schedule conflict detected');
+            }
 
-        await this.updateBookingStatus(bookingId, 'CONFIRMED');
+            // Verify offer exists, is pending, and has not expired server-side
+            const offer = await tx.query.bookingOffer.findFirst({
+                where: and(
+                    eq(bookingOffer.bookingId, bookingId),
+                    eq(bookingOffer.technicianId, technicianId),
+                    eq(bookingOffer.status, 'PENDING'),
+                    sql`${bookingOffer.expiresAt} > ${new Date().toISOString()}`
+                )
+            });
 
-        await db.insert(bookingEvent).values({
-            id: crypto.randomUUID(),
-            bookingId,
-            eventType: 'ACCEPTED',
-            description: 'Technician accepted the booking',
+            if (!offer) {
+                throw new Error('Offer has expired or is no longer valid');
+            }
+
+            // Atomic claim update
+            const updated = await tx.update(booking)
+                .set({
+                    technicianId,
+                    status: 'CONFIRMED',
+                    updatedAt: new Date().toISOString()
+                })
+                .where(and(
+                    eq(booking.id, bookingId),
+                    isNull(booking.technicianId)
+                ));
+
+            if (updated.rowCount === 0) {
+                throw new Error('This service has already been claimed by another technician');
+            }
+
+            // Update booking offer status to ACCEPTED
+            await tx.update(bookingOffer)
+                .set({ status: 'ACCEPTED' })
+                .where(and(
+                    eq(bookingOffer.bookingId, bookingId),
+                    eq(bookingOffer.technicianId, technicianId)
+                ));
+
+            // Terminal state cleanup: mark other offers for this booking as CLAIMED_BY_OTHER
+            await tx.update(bookingOffer)
+                .set({ status: 'CLAIMED_BY_OTHER' })
+                .where(and(
+                    eq(bookingOffer.bookingId, bookingId),
+                    ne(bookingOffer.technicianId, technicianId)
+                ));
+
+            // Log event inside transaction
+            await tx.insert(bookingEvent).values({
+                id: crypto.randomUUID(),
+                bookingId,
+                eventType: 'ACCEPTED',
+                description: 'Technician accepted the booking',
+            });
         });
+
+        // Query all other candidates who were offered this booking to send dismissal alert
+        const otherOffers = await db.query.bookingOffer.findMany({
+            where: and(
+                eq(bookingOffer.bookingId, bookingId),
+                ne(bookingOffer.technicianId, technicianId)
+            )
+        });
+
+        // Send dismissal event BOOKING_CLAIMED to other technicians
+        for (const otherOffer of otherOffers) {
+            WebSocketService.sendToTechnician(otherOffer.technicianId, {
+                event: 'BOOKING_CLAIMED',
+                data: { bookingId }
+            });
+        }
     }
+
 
     /**
      * Technician rejects booking (pre-accept)
      */
     async technicianReject(bookingId: string, technicianId: string, reason?: string): Promise<void> {
-        const bookingRecord = await db.query.booking.findFirst({
-            where: eq(booking.id, bookingId),
-        });
-
-        if (!bookingRecord) {
-            throw new Error('Booking not found');
-        }
-
-        if (bookingRecord.technicianId !== technicianId) {
-            throw new Error('Technician not assigned to this booking');
-        }
+        // Set offer status to DECLINED if it exists
+        await db.update(bookingOffer)
+            .set({ status: 'DECLINED' })
+            .where(and(
+                eq(bookingOffer.bookingId, bookingId),
+                eq(bookingOffer.technicianId, technicianId)
+            ));
 
         await db.insert(bookingEvent).values({
             id: crypto.randomUUID(),
@@ -373,6 +455,7 @@ export class BookingService {
             await this.updateBookingStatus(bookingId, 'PENDING');
         }
     }
+
 
     /**
      * Technician explicitly cancels a booking they had already accepted/confirmed.

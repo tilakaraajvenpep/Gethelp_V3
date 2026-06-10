@@ -5,23 +5,50 @@ import { User } from 'lucide-react';
 import { useCustomerAuth } from '@/hooks/useCustomerAuth';
 import { useTenantUrl } from '@/hooks/useTenantUrl';
 import { useEffect, useState } from 'react';
-import axios from 'axios';
+import api from '@/api/client';
+import { getTenantFromHost } from '@/utils/tenantResolver';
 
 export default function Navbar() {
     const pathname = usePathname();
     const { customer, isAuthenticated } = useCustomerAuth();
     const url = useTenantUrl();
     const [tenantName, setTenantName] = useState<string | null>(null);
+    const [logoUrl, setLogoUrl] = useState<string | null>(null);
 
     useEffect(() => {
-        // Resolve tenant name from cookie or URL
+        // Resolve tenant name from subdomain/host first, then fallback to cookie
+        const hostSlug = getTenantFromHost();
         const match = document.cookie.match(/(?:^| )tenant-slug=([^;]+)/);
-        const slug = match ? match[1] : null;
-        if (!slug || slug === 'demo') return;
-        axios.get(`http://localhost:3000/api/v1/public/tenants/verify/${slug}`)
+        const cookieSlug = match ? match[1] : null;
+        const slug = hostSlug || cookieSlug || 'demo';
+
+        if (slug === 'demo') {
+            setTenantName('Home Services');
+            setLogoUrl(null);
+            return;
+        }
+
+        api.get(`/public/tenants/verify/${slug}`)
             .then(res => {
-                if (res.data.success && res.data.data?.name) {
-                    setTenantName(res.data.data.name);
+                if (res.data.success && res.data.data) {
+                    const name = res.data.data.name;
+                    const logo = res.data.data.logoUrl;
+                    setTenantName(name);
+
+                    if (logo) {
+                        // URL Normalization
+                        if (logo.startsWith('http://') || logo.startsWith('https://') || logo.startsWith('data:')) {
+                            setLogoUrl(logo);
+                        } else {
+                            setLogoUrl(`http://localhost:3000${logo.startsWith('/') ? '' : '/'}${logo}`);
+                        }
+                    } else {
+                        setLogoUrl(null);
+                    }
+
+                    if (name) {
+                        document.title = `${name} - Vetted Professionals & Home Services`;
+                    }
                 }
             })
             .catch(() => {});
@@ -37,9 +64,20 @@ export default function Navbar() {
         <header className="glass-nav">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
                 <div className="flex justify-between items-center">
-                    <Link href={url()} className="flex items-center gap-2.5">
-                        <span className="text-xl font-bold text-gray-900 tracking-tight">
-                            {tenantName ? tenantName : 'Home Services'}
+                    <Link href={url()} className="flex items-center gap-3 group">
+                        {logoUrl ? (
+                            <img
+                                src={logoUrl}
+                                alt={tenantName || 'Tenant Logo'}
+                                className="w-8 h-8 rounded-lg object-cover border border-gray-200/80 shadow-sm transition-transform duration-300 group-hover:scale-105"
+                            />
+                        ) : tenantName && tenantName !== 'Home Services' ? (
+                            <div className="w-8 h-8 rounded-lg bg-[#6C63FF]/10 text-[#6C63FF] flex items-center justify-center font-bold text-sm transition-transform duration-300 group-hover:scale-105">
+                                {tenantName[0].toUpperCase()}
+                            </div>
+                        ) : null}
+                        <span className="text-xl font-bold text-gray-900 tracking-tight transition-colors group-hover:text-gray-700">
+                            {tenantName || 'Home Services'}
                         </span>
                     </Link>
 

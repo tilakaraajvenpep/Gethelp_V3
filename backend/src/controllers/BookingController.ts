@@ -19,7 +19,7 @@ import TechnicianMatchingService from '../services/TechnicianMatchingService';
 import { TechnicianAllocationEngine } from '../engines/technician-allocation/TechnicianAllocationEngine';
 import { ConflictValidator } from '../engines/technician-allocation/validators/ConflictValidator';
 import { CapacityValidator } from '../engines/technician-allocation/validators/CapacityValidator';
-import { isTimeInRange, getWeekStartDate } from '../utils/helpers';
+import { isTimeInRange, getWeekStartDate, formatDateYYYYMMDD } from '../utils/helpers';
 import logger from '../config/logger';
 import { LeaveUtils } from '../utils/leaveUtils';
 
@@ -842,7 +842,7 @@ class BookingController {
 
             // Check cancellation policy (12 hours) - robust timezone-independent check
             const now = new Date();
-            const yyyymmdd = new Date(bookingVal.scheduledDate).toISOString().split('T')[0];
+            const yyyymmdd = formatDateYYYYMMDD(bookingVal.scheduledDate);
             const scheduledDate = new Date(`${yyyymmdd}T${bookingVal.scheduledTime}:00+05:30`);
 
             const hoursDiff = (scheduledDate.getTime() - now.getTime()) / (1000 * 60 * 60);
@@ -916,7 +916,7 @@ class BookingController {
 
             // Check cancellation policy (12 hours) - robust timezone-independent check
             const now = new Date();
-            const yyyymmdd = new Date(bookingVal.scheduledDate).toISOString().split('T')[0];
+            const yyyymmdd = formatDateYYYYMMDD(bookingVal.scheduledDate);
             const scheduledDate = new Date(`${yyyymmdd}T${bookingVal.scheduledTime}:00+05:30`);
 
             const hoursDiff = (scheduledDate.getTime() - now.getTime()) / (1000 * 60 * 60);
@@ -999,7 +999,7 @@ class BookingController {
             }
 
              // Parse dates to log old vs new
-             const oldDateStr = new Date(booking.scheduledDate).toISOString().split('T')[0];
+             const oldDateStr = formatDateYYYYMMDD(booking.scheduledDate);
              const oldTimeStr = booking.scheduledTime;
  
              const newDate = new Date(scheduledDate);
@@ -1019,7 +1019,7 @@ class BookingController {
              const travelBuffer = service?.travelBuffer || 30;
              const totalDuration = duration + safetyBuffer + travelBuffer;
 
-             const yyyymmdd = newDate.toISOString().split('T')[0];
+             const yyyymmdd = formatDateYYYYMMDD(newDate);
              const scheduledStart = new Date(`${yyyymmdd}T${scheduledTime}:00+05:30`);
              const reservedUntil = new Date(scheduledStart.getTime() + totalDuration * 60 * 1000);
 

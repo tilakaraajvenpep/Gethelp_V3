@@ -5,7 +5,7 @@ import { technicianLeave, technician, booking } from '../db/schema';
 import { eq, and, asc, gte, lt, inArray } from 'drizzle-orm';
 import { TenantRequest } from '../middleware/tenant';
 import logger from '../config/logger';
-import { normalizeDateUTC, isTimeIntervalOverlapping, parseTimeToMinutes } from '../utils/helpers';
+import { normalizeDateUTC, isTimeIntervalOverlapping, parseTimeToMinutes, formatDateYYYYMMDD } from '../utils/helpers';
 import WebSocketService from '../services/WebSocketService';
 
 class TechnicianLeaveController {
@@ -261,7 +261,7 @@ class TechnicianLeaveController {
                 event: 'TECHNICIAN_LEAVE_UPDATED',
                 data: {
                     technicianId,
-                    leaveDate: new Date(existing.leaveDate).toISOString().split('T')[0],
+                    leaveDate: formatDateYYYYMMDD(existing.leaveDate),
                     action: 'delete',
                     leaveId
                 }
