@@ -364,7 +364,7 @@ export default function DashboardPage() {
                         onClick={() => setHeroStatsOpen(false)}
                     />
                     {/* Slide-over panel */}
-                    <div className="fixed top-0 right-0 h-full w-full max-w-lg z-50 flex flex-col shadow-2xl bg-background border-l border-border animate-slide-in-right overflow-y-auto">
+                    <div className="fixed top-0 right-0 h-full w-full max-w-lg z-50 flex flex-col shadow-2xl bg-background border-l border-border animate-slide-in-right">
                         {/* Header */}
                         <div className="flex items-center justify-between px-6 py-5 border-b border-border sticky top-0 bg-background z-10">
                             <div className="flex items-center gap-3">
@@ -385,7 +385,7 @@ export default function DashboardPage() {
                         </div>
 
                         {/* Body */}
-                        <div className="flex-1 px-6 py-6 space-y-6">
+                        <div className="flex-1 px-6 py-6 space-y-6 overflow-y-auto">
                             {/* Live preview */}
                             <div className="p-4 rounded-2xl bg-[#1B2B4B] text-white flex flex-wrap gap-6 items-center">
                                 <span className="text-[10px] font-black uppercase tracking-widest text-white/40 shrink-0">Live Preview →</span>

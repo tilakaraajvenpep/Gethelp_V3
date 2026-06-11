@@ -13,10 +13,10 @@ function getCookies(res: any) {
     let refreshToken = '';
     
     for (const cookie of setCookies) {
-        if (cookie.startsWith('gh_access_token=')) {
+        if (cookie.startsWith('gh_access_token=') || cookie.startsWith('gh_admin_access_token=') || cookie.startsWith('gh_tech_access_token=')) {
             accessToken = cookie.split(';')[0];
         }
-        if (cookie.startsWith('gh_refresh_token=')) {
+        if (cookie.startsWith('gh_refresh_token=') || cookie.startsWith('gh_admin_refresh_token=') || cookie.startsWith('gh_tech_refresh_token=')) {
             refreshToken = cookie.split(';')[0];
         }
     }

@@ -99,7 +99,7 @@ export default function LoginPage() {
                         )}
                     </div>
 
-                    <form onSubmit={handleSubmit} className="space-y-5">
+                    <form onSubmit={handleSubmit} className="space-y-5" autoComplete="off">
                         <div className="space-y-2">
                             <label className="text-[10px] font-black text-slate-500 uppercase tracking-widest ml-1">
                                 Email Address
@@ -112,6 +112,7 @@ export default function LoginPage() {
                                     onChange={(e) => setEmail(e.target.value)}
                                     className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-12 pr-4 py-4 text-slate-800 placeholder:text-slate-400 outline-none transition-all font-bold focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                                     placeholder="name@company.com"
+                                    autoComplete="off"
                                     required
                                 />
                             </div>
@@ -129,6 +130,7 @@ export default function LoginPage() {
                                     onChange={(e) => setPassword(e.target.value)}
                                     className="w-full bg-slate-50 border border-slate-200 rounded-2xl pl-12 pr-4 py-4 text-slate-800 placeholder:text-slate-400 outline-none transition-all font-bold focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                                     placeholder="••••••••"
+                                    autoComplete="new-password"
                                     required
                                 />
                             </div>

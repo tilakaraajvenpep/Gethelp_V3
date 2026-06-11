@@ -35,9 +35,11 @@ export const clearAuthCookies = (res: Response): void => {
         sameSite: 'lax' as const,
         path: '/'
     };
-    // Clear both customer and admin-namespaced cookie sets
+    // Clear customer, technician, and admin-namespaced cookie sets
     res.clearCookie('gh_access_token', clearOptions);
     res.clearCookie('gh_refresh_token', clearOptions);
+    res.clearCookie('gh_tech_access_token', clearOptions);
+    res.clearCookie('gh_tech_refresh_token', clearOptions);
     res.clearCookie('gh_admin_access_token', clearOptions);
     res.clearCookie('gh_admin_refresh_token', clearOptions);
 };
@@ -145,11 +147,12 @@ export const createSessionAndSetCookies = async (
         tokenType: 'refresh'
     });
 
-    // Use namespaced cookie names for admin roles to prevent collision with customer cookies
-    // when both website and admin panel run on the same host:port (e.g. gog.localhost:3001)
+    // Use namespaced cookie names for admin and technician roles to prevent collision with customer cookies
+    // when multiple dashboards run on the same host (e.g. gog.localhost:3002 vs gog.localhost:3003)
     const isAdminRole = ['ADMIN', 'SUPER_ADMIN', 'MANAGER'].includes(role);
-    const accessCookieName  = isAdminRole ? 'gh_admin_access_token'  : 'gh_access_token';
-    const refreshCookieName = isAdminRole ? 'gh_admin_refresh_token' : 'gh_refresh_token';
+    const isTechRole = role === 'TECHNICIAN';
+    const accessCookieName  = isAdminRole ? 'gh_admin_access_token'  : (isTechRole ? 'gh_tech_access_token' : 'gh_access_token');
+    const refreshCookieName = isAdminRole ? 'gh_admin_refresh_token' : (isTechRole ? 'gh_tech_refresh_token' : 'gh_refresh_token');
 
     res.cookie(accessCookieName, accessToken, {
         ...cookieOptions,
@@ -1164,10 +1167,13 @@ router.post('/refresh', async (req, res) => {
 
         let token = req.headers['x-refresh-token'] as string;
         if (!token) {
+            const isTechHost = rawHost.includes('technician') || rawHost.endsWith(':3003');
             if (isAdminHost) {
-                token = req.cookies?.gh_admin_refresh_token || req.cookies?.gh_refresh_token;
+                token = req.cookies?.gh_admin_refresh_token || req.cookies?.gh_tech_refresh_token || req.cookies?.gh_refresh_token;
+            } else if (isTechHost) {
+                token = req.cookies?.gh_tech_refresh_token || req.cookies?.gh_refresh_token || req.cookies?.gh_admin_refresh_token;
             } else {
-                token = req.cookies?.gh_refresh_token || req.cookies?.gh_admin_refresh_token;
+                token = req.cookies?.gh_refresh_token || req.cookies?.gh_tech_refresh_token || req.cookies?.gh_admin_refresh_token;
             }
         }
         if (!token) {
@@ -1329,8 +1335,9 @@ router.post('/refresh', async (req, res) => {
 
         // Refresh: preserve the same cookie namespace as the original session
         const isAdminRefreshRole = ['ADMIN', 'SUPER_ADMIN', 'MANAGER'].includes(session.role);
-        const accessCookieName  = isAdminRefreshRole ? 'gh_admin_access_token'  : 'gh_access_token';
-        const refreshCookieName = isAdminRefreshRole ? 'gh_admin_refresh_token' : 'gh_refresh_token';
+        const isTechRefreshRole = session.role === 'TECHNICIAN';
+        const accessCookieName  = isAdminRefreshRole ? 'gh_admin_access_token'  : (isTechRefreshRole ? 'gh_tech_access_token' : 'gh_access_token');
+        const refreshCookieName = isAdminRefreshRole ? 'gh_admin_refresh_token' : (isTechRefreshRole ? 'gh_tech_refresh_token' : 'gh_refresh_token');
 
         res.cookie(accessCookieName, accessToken, {
             ...cookieOptions,

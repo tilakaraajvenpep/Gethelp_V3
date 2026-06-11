@@ -110,9 +110,37 @@ const StatusPill = ({ status }: { status: string }) => {
     );
 };
 
+const getLocalDateString = (dateInput: string) => {
+    if (!dateInput) return '';
+    if (dateInput.length === 10 && /^\d{4}-\d{2}-\d{2}$/.test(dateInput)) {
+        return dateInput;
+    }
+    const dateObj = new Date(dateInput);
+    if (isNaN(dateObj.getTime())) {
+        return dateInput.split('T')[0];
+    }
+    const year = dateObj.getFullYear();
+    const month = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const day = String(dateObj.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const isScheduledDateTodayOrPast = (scheduledDate: string) => {
+    try {
+        const localDateStr = getLocalDateString(scheduledDate);
+        const scheduledDateMs = new Date(`${localDateStr}T00:00:00+05:30`).getTime();
+        const todayStr = getLocalDateString(new Date().toISOString());
+        const todayStartMs = new Date(`${todayStr}T00:00:00+05:30`).getTime();
+        return todayStartMs >= scheduledDateMs;
+    } catch {
+        return true;
+    }
+};
+
 export default function DashboardPage() {
     const { technician, addNotification } = useTechnicianStore();
     const navigate = useNavigate();
+
     const { showAlert } = useAlert();
 
     const { gpsStatus, lastPushedAt } = useGeolocationPing(technician?.id, technician?.isAvailable || false);
@@ -293,8 +321,8 @@ export default function DashboardPage() {
             if (pri(a.status) !== pri(b.status)) return pri(a.status) - pri(b.status);
             if (sortBy === 'PRICE_DESC') return b.totalAmount - a.totalAmount;
             if (sortBy === 'PRICE_ASC') return a.totalAmount - b.totalAmount;
-            const ta = new Date(`${(a.scheduledDate || '').split('T')[0]}T${a.scheduledTime || '00:00'}`).getTime();
-            const tb = new Date(`${(b.scheduledDate || '').split('T')[0]}T${b.scheduledTime || '00:00'}`).getTime();
+            const ta = new Date(`${getLocalDateString(a.scheduledDate || '')}T${a.scheduledTime || '00:00'}`).getTime();
+            const tb = new Date(`${getLocalDateString(b.scheduledDate || '')}T${b.scheduledTime || '00:00'}`).getTime();
             return sortBy === 'DATE_DESC' ? tb - ta : ta - tb;
         });
     }, [bookings, sortBy]);
@@ -304,9 +332,9 @@ export default function DashboardPage() {
         try {
             const r = await apiClient.get(`/technicians/${technician.id}/leaves`);
             if (r.data.success) {
-                const todayStr = new Date().toISOString().split('T')[0];
+                const todayStr = getLocalDateString(new Date().toISOString());
                 const hasLeaveToday = r.data.data.some((l: any) => {
-                    const leaveDateStr = new Date(l.leaveDate).toISOString().split('T')[0];
+                    const leaveDateStr = getLocalDateString(l.leaveDate);
                     return leaveDateStr === todayStr;
                 });
                 setIsOnLeaveToday(hasLeaveToday);
@@ -315,6 +343,7 @@ export default function DashboardPage() {
             console.error('Failed to load leaves on dashboard:', e);
         }
     };
+
 
     useEffect(() => {
         if (!technician) return;
@@ -458,8 +487,8 @@ export default function DashboardPage() {
                 const pa = a.status === 'COMPLETED' ? 2 : a.status === 'CANCELLED' ? 3 : 1;
                 const pb = b.status === 'COMPLETED' ? 2 : b.status === 'CANCELLED' ? 3 : 1;
                 if (pa !== pb) return pa - pb;
-                const ta = new Date(`${(a.scheduledDate || '').split('T')[0]}T${a.scheduledTime || '00:00'}`).getTime();
-                const tb = new Date(`${(b.scheduledDate || '').split('T')[0]}T${b.scheduledTime || '00:00'}`).getTime();
+                const ta = new Date(`${getLocalDateString(a.scheduledDate || '')}T${a.scheduledTime || '00:00'}`).getTime();
+                const tb = new Date(`${getLocalDateString(b.scheduledDate || '')}T${b.scheduledTime || '00:00'}`).getTime();
                 return ta - tb;
             });
 
@@ -517,7 +546,7 @@ export default function DashboardPage() {
                             }
                             // Reschedule check
                             if (oldB.scheduledDate !== newB.scheduledDate || oldB.scheduledTime !== newB.scheduledTime) {
-                                const cleanDate = (newB.scheduledDate || '').split('T')[0];
+                                const cleanDate = getLocalDateString(newB.scheduledDate || '');
                                 const eventKey = `booking_${newB.id}_RESCHEDULED_${cleanDate}_${newB.scheduledTime}`;
                                 await notificationService.notify({
                                     type: 'RESCHEDULED',
@@ -538,7 +567,7 @@ export default function DashboardPage() {
             // ─── ACTIVE BOOKINGS TODAY NOTIFICATION ───
             const todayStr = new Date().toLocaleDateString('en-CA'); // YYYY-MM-DD format in local timezone
             const activeTodayBookings = sortedNewBookings.filter(b => {
-                const bDateStr = (b.scheduledDate || '').split('T')[0];
+                const bDateStr = getLocalDateString(b.scheduledDate || '');
                 return bDateStr === todayStr && ['ASSIGNED', 'CONFIRMED'].includes(b.status);
             });
             if (activeTodayBookings.length > 0) {
@@ -555,7 +584,7 @@ export default function DashboardPage() {
             for (const b of sortedNewBookings) {
                 if (['ASSIGNED', 'CONFIRMED'].includes(b.status)) {
                     try {
-                        const scheduledTimeMs = new Date(`${(b.scheduledDate || '').split('T')[0]}T${b.scheduledTime || '00:00'}:00+05:30`).getTime();
+                        const scheduledTimeMs = new Date(`${getLocalDateString(b.scheduledDate || '')}T${b.scheduledTime || '00:00'}:00+05:30`).getTime();
                         const diffMs = scheduledTimeMs - Date.now();
                         // 1 hour is 60 minutes = 3600000 ms
                         // Alert starts if start time is within 1 hour and has not passed yet (> 0 ms)
@@ -602,19 +631,28 @@ export default function DashboardPage() {
 
     const isBookedTimePassed = (b: Booking) => {
         try {
-            return Date.now() >= new Date(`${b.scheduledDate.split('T')[0]}T${b.scheduledTime || '00:00'}:00+05:30`).getTime();
+            if (isScheduledDateTodayOrPast(b.scheduledDate)) {
+                return true;
+            }
+            const localDateStr = getLocalDateString(b.scheduledDate);
+            return Date.now() >= new Date(`${localDateStr}T${b.scheduledTime || '00:00'}:00+05:30`).getTime();
         } catch { return true; }
     };
 
     const isWithinOneHourOfScheduledTime = (b: Booking) => {
         try {
-            const scheduledTimeMs = new Date(`${b.scheduledDate.split('T')[0]}T${b.scheduledTime || '00:00'}:00+05:30`).getTime();
+            if (isScheduledDateTodayOrPast(b.scheduledDate)) {
+                return true;
+            }
+            const localDateStr = getLocalDateString(b.scheduledDate);
+            const scheduledTimeMs = new Date(`${localDateStr}T${b.scheduledTime || '00:00'}:00+05:30`).getTime();
             const oneHourInMs = 60 * 60 * 1000;
             return Date.now() >= (scheduledTimeMs - oneHourInMs);
         } catch {
             return true;
         }
     };
+
 
     const [completionModal, setCompletionModal] = useState<{
         bookingId: string; step: 'DURATION' | 'DETAILS' | 'PAYMENT' | 'OTP';
@@ -729,8 +767,11 @@ export default function DashboardPage() {
 
     const completedToday = bookings.filter(b => {
         if (b.status !== 'COMPLETED') return false;
-        return b.scheduledDate?.split('T')[0] === new Date().toISOString().split('T')[0];
+        const bookingDateStr = getLocalDateString(b.scheduledDate);
+        const todayDateStr = getLocalDateString(new Date().toISOString());
+        return bookingDateStr === todayDateStr;
     });
+
     const todayEarnings = completedToday.reduce((s, b) => s + (b.totalAmount || 0), 0);
     const activeJobs = bookings.filter(b => b.status !== 'COMPLETED' && b.status !== 'CANCELLED');
 

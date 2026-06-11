@@ -20,8 +20,8 @@ function parseCookies(headers: any): { accessToken?: string; refreshToken?: stri
         const parts = cookieStr.split(';');
         const firstPart = parts[0];
         const [name, val] = firstPart.split('=');
-        if (name === 'gh_access_token') accessToken = val;
-        if (name === 'gh_refresh_token') refreshToken = val;
+        if (name === 'gh_access_token' || name === 'gh_admin_access_token' || name === 'gh_tech_access_token') accessToken = val;
+        if (name === 'gh_refresh_token' || name === 'gh_admin_refresh_token' || name === 'gh_tech_refresh_token') refreshToken = val;
         cookies.push(firstPart);
     }
 

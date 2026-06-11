@@ -30,17 +30,25 @@ export const authenticate = async (
             
             const isAdminPath = url.includes('/api/v1/admin') || url.includes('/api/v1/superadmin');
             const isAdminHost = rawHost.includes('admin') || rawHost.endsWith(':3001');
+            const isTechPath = url.includes('/api/v1/technicians');
+            const isTechHost = rawHost.includes('technician') || rawHost.endsWith(':3003');
 
             if (isAdminPath || (url.includes('/api/v1/auth/') && isAdminHost)) {
-                token = req.cookies?.gh_admin_access_token || req.cookies?.gh_access_token;
+                token = req.cookies?.gh_admin_access_token || req.cookies?.gh_tech_access_token || req.cookies?.gh_access_token;
+            } else if (isTechPath || (url.includes('/api/v1/auth/') && isTechHost)) {
+                token = req.cookies?.gh_tech_access_token || req.cookies?.gh_access_token || req.cookies?.gh_admin_access_token;
             } else {
-                token = req.cookies?.gh_access_token || req.cookies?.gh_admin_access_token;
+                token = req.cookies?.gh_access_token || req.cookies?.gh_tech_access_token || req.cookies?.gh_admin_access_token;
             }
         }
         
         const tokenSource = authHeader?.startsWith('Bearer ') 
             ? 'header' 
-            : (token === req.cookies?.gh_admin_access_token ? 'gh_admin_access_token cookie' : (token === req.cookies?.gh_access_token ? 'gh_access_token cookie' : 'none'));
+            : (token === req.cookies?.gh_admin_access_token 
+                ? 'gh_admin_access_token cookie' 
+                : (token === req.cookies?.gh_tech_access_token 
+                    ? 'gh_tech_access_token cookie' 
+                    : (token === req.cookies?.gh_access_token ? 'gh_access_token cookie' : 'none')));
 
         logger.info(`[Auth Middleware] URL: ${req.originalUrl || req.url}, Host: ${req.headers.host}, X-Forwarded-Host: ${req.headers['x-forwarded-host']}, Cookies: ${JSON.stringify(req.cookies)}, authHeader: ${authHeader ? 'present' : 'absent'}, resolvedTokenSource: ${tokenSource}, TenantID: ${req.tenantId}`);
 
@@ -184,11 +192,15 @@ export const validateCsrf = (req: AuthRequest, res: Response, next: NextFunction
         const rawHost = (req.headers['x-forwarded-host'] as string) || req.headers.host || '';
         const isAdminPath = url.includes('/api/v1/admin') || url.includes('/api/v1/superadmin');
         const isAdminHost = rawHost.includes('admin') || rawHost.endsWith(':3001');
+        const isTechPath = url.includes('/api/v1/technicians');
+        const isTechHost = rawHost.includes('technician') || rawHost.endsWith(':3003');
 
         if (isAdminPath || (url.includes('/api/v1/auth/') && isAdminHost)) {
-            token = req.cookies?.gh_admin_access_token || req.cookies?.gh_access_token;
+            token = req.cookies?.gh_admin_access_token || req.cookies?.gh_tech_access_token || req.cookies?.gh_access_token;
+        } else if (isTechPath || (url.includes('/api/v1/auth/') && isTechHost)) {
+            token = req.cookies?.gh_tech_access_token || req.cookies?.gh_access_token || req.cookies?.gh_admin_access_token;
         } else {
-            token = req.cookies?.gh_access_token || req.cookies?.gh_admin_access_token;
+            token = req.cookies?.gh_access_token || req.cookies?.gh_tech_access_token || req.cookies?.gh_admin_access_token;
         }
     }
 
