@@ -412,12 +412,12 @@ export default function TenantsPage() {
                                                                 </div>
                                                             )}
                                                         </div>
-                                                        <div className="flex flex-wrap gap-1.5 mt-1.5">
+                        <div className="flex flex-row gap-1.5 mt-1.5">
                                                             <a 
                                                                 href={getTenantBaseUrl(tenant, 'user')} 
                                                                 target="_blank" 
                                                                 rel="noopener noreferrer" 
-                                                                className="text-[9px] font-black uppercase bg-[#6C63FF]/10 text-[#6C63FF] px-2 py-0.5 rounded-md hover:bg-[#6C63FF]/20 transition-colors"
+                                                                className="w-[72px] text-center inline-block text-[9px] font-black uppercase bg-[#6C63FF]/10 text-[#6C63FF] px-2 py-1 rounded-md hover:bg-[#6C63FF]/20 transition-colors"
                                                                 title="Launch Customer Portal"
                                                             >
                                                                 User site
@@ -426,7 +426,7 @@ export default function TenantsPage() {
                                                                 href={getTenantBaseUrl(tenant, 'tech')} 
                                                                 target="_blank" 
                                                                 rel="noopener noreferrer" 
-                                                                className="text-[9px] font-black uppercase bg-red-600/10 text-red-600 px-2 py-0.5 rounded-md hover:bg-red-600/20 transition-colors"
+                                                                className="w-[72px] text-center inline-block text-[9px] font-black uppercase bg-red-600/10 text-red-600 px-2 py-1 rounded-md hover:bg-red-600/20 transition-colors"
                                                                 title="Launch Technician App"
                                                             >
                                                                 Tech App
@@ -435,7 +435,7 @@ export default function TenantsPage() {
                                                                 href={getTenantBaseUrl(tenant, 'admin')} 
                                                                 target="_blank" 
                                                                 rel="noopener noreferrer" 
-                                                                className="text-[9px] font-black uppercase bg-slate-800/10 text-slate-800 px-2 py-0.5 rounded-md hover:bg-slate-800/20 transition-colors"
+                                                                className="w-[72px] text-center inline-block text-[9px] font-black uppercase bg-slate-800/10 text-slate-800 px-2 py-1 rounded-md hover:bg-slate-800/20 transition-colors"
                                                                 title="Launch Tenant Admin Portal"
                                                             >
                                                                 Admin

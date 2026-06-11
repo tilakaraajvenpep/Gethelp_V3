@@ -19,7 +19,7 @@ interface SuperAdminLayoutProps {
 export default function SuperAdminLayout({ children }: SuperAdminLayoutProps) {
     const { user, logout } = useAuth()
     const location = useLocation()
-    const [collapsed, setCollapsed] = useState(false)
+    const [collapsed, setCollapsed] = useState(true)
 
     const navigation = [
         { name: 'Dashboard', path: '/', icon: LayoutDashboard },
