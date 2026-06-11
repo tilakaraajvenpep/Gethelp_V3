@@ -405,9 +405,11 @@ export default function DashboardPage() {
                             `${payload.data.serviceType} (Budget: ₹${payload.data.budget}) is available to claim.`
                         );
                     } else if (payload.event === 'BOOKING_CLAIMED') {
-                        console.log('🔒 Booking claimed by someone else:', payload.data);
+                        console.log('🔒 Booking claimed:', payload.data);
                         setPendingOffers(prev => prev.filter(o => o.bookingId !== payload.data.bookingId));
-                        showToast('info', 'Job has been claimed by another technician');
+                        if (payload.data.claimedBy !== technician?.id) {
+                            showToast('info', 'Job has been claimed by another technician');
+                        }
                     } else if (payload.event === 'BOOKING_REASSIGNING') {
                         fetchBookings();
                         showToast('info', `🔄 Order #${payload.data?.bookingNumber || ''} is being reassigned…`);
@@ -999,6 +1001,92 @@ export default function DashboardPage() {
             actions={TopActions}
         >
             <div className="space-y-6">
+
+                {/* ─── Incoming Job Offers ─── */}
+                {pendingOffers.filter(o => new Date(o.expiresAt).getTime() > Date.now()).map((offer) => (
+                    <div
+                        key={offer.bookingId}
+                        className="relative overflow-hidden rounded-3xl shadow-2xl shadow-[#1A56FF]/20 animate-slideUp"
+                        style={{
+                            background: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 50%, #1A56FF 100%)',
+                        }}
+                    >
+                        {/* Animated pulse ring */}
+                        <div className="absolute -top-6 -right-6 w-36 h-36 rounded-full bg-white/5 animate-ping" style={{ animationDuration: '2s' }} />
+                        <div className="absolute -top-3 -right-3 w-20 h-20 rounded-full bg-white/10" />
+
+                        <div className="relative p-5">
+                            {/* Header */}
+                            <div className="flex items-start justify-between gap-3 mb-4">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-12 h-12 bg-white/15 rounded-2xl flex items-center justify-center text-2xl flex-shrink-0 border border-white/20">
+                                        🔔
+                                    </div>
+                                    <div>
+                                        <p className="text-white/70 text-xs font-bold uppercase tracking-widest mb-0.5">Incoming Job Offer</p>
+                                        <h3 className="text-white font-black text-lg leading-tight">
+                                            {offer.booking?.service?.name || 'New Service Request'}
+                                        </h3>
+                                    </div>
+                                </div>
+                                {/* Countdown */}
+                                <div className="flex flex-col items-center bg-white/10 border border-white/20 rounded-2xl px-3 py-2 flex-shrink-0">
+                                    <span className="text-white/60 text-[9px] font-bold uppercase tracking-wider mb-0.5">Expires in</span>
+                                    <CountdownTimer endTime={offer.expiresAt} onExpire={() => setPendingOffers(prev => prev.filter(o => o.bookingId !== offer.bookingId))} />
+                                </div>
+                            </div>
+
+                            {/* Details Grid */}
+                            <div className="grid grid-cols-2 gap-2 mb-4">
+                                <div className="bg-white/10 border border-white/10 rounded-2xl p-3">
+                                    <p className="text-white/50 text-[10px] font-bold uppercase tracking-wider mb-1">💰 Budget</p>
+                                    <p className="text-white font-black text-xl">₹{(offer.booking?.totalAmount || 0).toLocaleString()}</p>
+                                </div>
+                                <div className="bg-white/10 border border-white/10 rounded-2xl p-3">
+                                    <p className="text-white/50 text-[10px] font-bold uppercase tracking-wider mb-1">📍 Distance</p>
+                                    <p className="text-white font-black text-xl">
+                                        {offer.booking?.distance != null ? `${Number(offer.booking.distance).toFixed(1)} km` : 'Nearby'}
+                                    </p>
+                                </div>
+                                {offer.booking?.serviceAddress && (
+                                    <div className="col-span-2 bg-white/10 border border-white/10 rounded-2xl p-3">
+                                        <p className="text-white/50 text-[10px] font-bold uppercase tracking-wider mb-1">🏠 Location</p>
+                                        <p className="text-white/90 font-semibold text-sm leading-snug line-clamp-2">{offer.booking.serviceAddress}</p>
+                                    </div>
+                                )}
+                                {offer.booking?.scheduledDate && (
+                                    <div className="col-span-2 bg-white/10 border border-white/10 rounded-2xl p-3">
+                                        <p className="text-white/50 text-[10px] font-bold uppercase tracking-wider mb-1">🗓 Scheduled</p>
+                                        <p className="text-white/90 font-bold text-sm">
+                                            {new Date(offer.booking.scheduledDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} at {offer.booking.scheduledTime}
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* CTA Buttons */}
+                            <div className="flex gap-3">
+                                <button
+                                    onClick={() => handleDeclineOffer(offer.bookingId)}
+                                    className="flex-1 py-3 rounded-2xl font-bold text-sm text-white/80 bg-white/10 border border-white/20 hover:bg-white/20 transition-all cursor-pointer"
+                                >
+                                    ✕ Decline
+                                </button>
+                                <button
+                                    onClick={() => handleClaimOffer(offer.bookingId)}
+                                    disabled={claimingId === offer.bookingId}
+                                    className="flex-[2] py-3 rounded-2xl font-black text-sm text-[#1A56FF] bg-white hover:bg-slate-100 transition-all shadow-lg shadow-black/20 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                                >
+                                    {claimingId === offer.bookingId ? (
+                                        <><Loader2 className="w-4 h-4 animate-spin" /> Claiming…</>
+                                    ) : (
+                                        <>✅ Accept Job</>
+                                    )}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                ))}
 
                 {/* Leave Warning Banner */}
                 {isOnLeaveToday && (

@@ -1,5 +1,5 @@
 import { DrizzleClient, db } from '../../../db';
-import { service, booking, technician, technicianService, technicianAvailability } from '../../../db/schema';
+import { service, booking, technician, technicianService, technicianAvailability, bookingOffer } from '../../../db/schema';
 import { eq, and, or, inArray, isNull, notInArray } from 'drizzle-orm';
 import { calculateDistance } from '../../../utils/geolocation';
 import { config } from '../../../config';
@@ -48,6 +48,16 @@ export class CandidateFinder {
         const excludeIds = new Set<string>();
         if (excludeTechnicianId) excludeIds.add(excludeTechnicianId);
         if (attemptedTechnicianIds) attemptedTechnicianIds.forEach(id => excludeIds.add(id));
+
+        if (excludeBookingId) {
+            const existingOffers = await client.query.bookingOffer.findMany({
+                where: eq(bookingOffer.bookingId, excludeBookingId),
+                columns: { technicianId: true }
+            });
+            for (const offer of existingOffers) {
+                excludeIds.add(offer.technicianId);
+            }
+        }
 
         // Fetch service to get buffers for conflict checking inside
         const serviceRecord = await client.query.service.findFirst({

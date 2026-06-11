@@ -421,19 +421,16 @@ export class BookingService {
             });
         });
 
-        // Query all other candidates who were offered this booking to send dismissal alert
-        const otherOffers = await db.query.bookingOffer.findMany({
-            where: and(
-                eq(bookingOffer.bookingId, bookingId),
-                ne(bookingOffer.technicianId, technicianId)
-            )
+        // Query all candidates who were offered this booking to send dismissal alert (including claimant for multi-tab sync)
+        const allOffers = await db.query.bookingOffer.findMany({
+            where: eq(bookingOffer.bookingId, bookingId)
         });
 
-        // Send dismissal event BOOKING_CLAIMED to other technicians
-        for (const otherOffer of otherOffers) {
-            WebSocketService.sendToTechnician(otherOffer.technicianId, {
+        // Send dismissal event BOOKING_CLAIMED to all technicians who received the offer
+        for (const offer of allOffers) {
+            WebSocketService.sendToTechnician(offer.technicianId, {
                 event: 'BOOKING_CLAIMED',
-                data: { bookingId }
+                data: { bookingId, claimedBy: technicianId }
             });
         }
     }
