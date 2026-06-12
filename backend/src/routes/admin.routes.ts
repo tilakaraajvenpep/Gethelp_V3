@@ -388,12 +388,13 @@ router.get('/tenant-settings', async (req, res) => {
 router.put('/tenant-settings', async (req, res) => {
     try {
         const tenantId = (req as any).tenantId;
-        const { name, logoUrl, phone, servicePhone, serviceEmail, serviceWhatsapp, serviceAreas, heroStats } = req.body;
+        const { name, logoUrl, phone, serviceLocation, servicePhone, serviceEmail, serviceWhatsapp, serviceAreas, heroStats } = req.body;
 
         const [updatedTenant] = await db.update(tenantTable).set({
             name,
             logoUrl,
             phone,
+            serviceLocation,
             servicePhone,
             serviceEmail,
             serviceWhatsapp,

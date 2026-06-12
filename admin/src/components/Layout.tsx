@@ -40,6 +40,7 @@ export default function Layout({ children }: LayoutProps) {
     const [servicePhone, setServicePhone] = useState('')
     const [serviceEmail, setServiceEmail] = useState('')
     const [serviceWhatsapp, setServiceWhatsapp] = useState('')
+    const [serviceLocation, setServiceLocation] = useState('')
     const [serviceAreas, setServiceAreas] = useState<string[]>([])
     const [newArea, setNewArea] = useState('')
     const [uploading, setUploading] = useState(false)
@@ -53,6 +54,7 @@ export default function Layout({ children }: LayoutProps) {
                 setLogoUrl(t.logoUrl || '')
                 setTenantName(t.name || '')
                 setPhone(t.phone || '')
+                setServiceLocation(t.serviceLocation || '')
                 setServicePhone(t.servicePhone || '')
                 setServiceEmail(t.serviceEmail || '')
                 setServiceWhatsapp(t.serviceWhatsapp || '')
@@ -105,6 +107,7 @@ export default function Layout({ children }: LayoutProps) {
                 name: tenantName,
                 logoUrl,
                 phone,
+                serviceLocation,
                 servicePhone,
                 serviceEmail,
                 serviceWhatsapp,
@@ -428,6 +431,21 @@ export default function Layout({ children }: LayoutProps) {
                                         placeholder="+91 98765 43210"
                                         value={phone}
                                         onChange={(e) => setPhone(e.target.value)}
+                                    />
+                                </div>
+
+                                 {/* Operating Location */}
+                                <div>
+                                    <label className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground mb-2">
+                                        Operating Location / City of Work
+                                    </label>
+                                    <input
+                                        required
+                                        type="text"
+                                        className="w-full bg-muted/30 border border-border rounded-2xl px-5 py-3 font-bold focus:ring-2 focus:ring-primary/20 focus:border-primary outline-none transition-all text-sm"
+                                        placeholder="e.g. Mumbai"
+                                        value={serviceLocation}
+                                        onChange={(e) => setServiceLocation(e.target.value)}
                                     />
                                 </div>
 

@@ -1606,16 +1606,17 @@ export default function DashboardPage() {
             )}
 
             {activeOffer && createPortal(
-                <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-md animate-fadeIn">
-                    <div className="relative w-full max-w-md mx-4 overflow-hidden rounded-3xl bg-white/95 border border-white/20 p-6 shadow-2xl backdrop-blur-xl transition-all duration-300 transform scale-100">
-                        <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-orange-500 via-rose-500 to-amber-500 animate-pulse" />
+                <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-slate-950/70 backdrop-blur-md animate-fadeIn p-4">
+                    <div className="relative w-full max-w-md overflow-hidden rounded-[28px] bg-white border border-slate-100 p-6 shadow-2xl transition-all duration-300 transform scale-100">
+                        {/* Urgent top accent bar */}
+                        <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-amber-500 via-rose-500 to-[#1A56FF] animate-pulse" />
                         
                         <div className="flex justify-between items-start mb-4">
                             <div>
-                                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-black bg-orange-100 text-orange-700 animate-bounce">
-                                    🔥 Urgent Offer
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-black tracking-wider uppercase bg-amber-50 text-amber-700 border border-amber-200/60 animate-bounce">
+                                    🚨 Action Required
                                 </span>
-                                <h3 className="text-2xl font-black text-slate-900 mt-2">New Booking Request</h3>
+                                <h3 className="text-2xl font-black text-slate-950 mt-1.5">New Job Alert!</h3>
                             </div>
                             <button 
                                 onClick={() => handleDeclineOffer(activeOffer.bookingId)}
@@ -1624,38 +1625,47 @@ export default function DashboardPage() {
                                 <X className="w-5 h-5" />
                             </button>
                         </div>
+
+                        {/* Alert Message Banner */}
+                        <div className="mb-4 p-3 bg-amber-50/80 border border-amber-200/60 rounded-2xl text-[11px] font-bold text-amber-800 leading-relaxed flex gap-2">
+                            <span className="text-sm">⚠️</span>
+                            <span>
+                                You are one of the closest available technicians for this order. Respond immediately to claim this job!
+                            </span>
+                        </div>
                         
-                        <div className="bg-slate-50/80 border border-slate-100 p-4 rounded-2xl mb-6 text-slate-800">
-                            <div className="flex justify-between items-center mb-3">
-                                <span className="text-sm font-semibold text-slate-500">Service Type</span>
-                                <span className="text-base font-bold text-slate-950">{activeOffer.booking?.service?.name}</span>
+                        <div className="bg-slate-50 border border-slate-100 p-4 rounded-2xl mb-4 text-slate-800 space-y-3">
+                            <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Service Type</span>
+                                <span className="text-sm font-extrabold text-slate-950">{activeOffer.booking?.service?.name}</span>
                             </div>
-                            <div className="flex justify-between items-center mb-3">
-                                <span className="text-sm font-semibold text-slate-500">Est. Budget</span>
-                                <span className="text-lg font-black text-[#1A56FF]">₹{activeOffer.booking?.totalAmount?.toLocaleString()}</span>
+                            <div className="flex justify-between items-center pb-2 border-b border-slate-100">
+                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Estimated Payout</span>
+                                <span className="text-base font-black text-[#1A56FF]">₹{(activeOffer.booking?.totalAmount || 0).toLocaleString()}</span>
                             </div>
                             <div className="flex justify-between items-center">
-                                <span className="text-sm font-semibold text-slate-500">Distance</span>
-                                <span className="text-base font-bold text-slate-950">
-                                    📍 {activeOffer.booking?.distance != null ? `${Number(activeOffer.booking.distance).toFixed(1)} km away` : 'Within radius'}
+                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Distance Range</span>
+                                <span className="text-sm font-extrabold text-slate-950">
+                                    📍 {activeOffer.booking?.distance != null ? `${Number(activeOffer.booking.distance).toFixed(1)} km away` : 'Nearby'}
                                 </span>
                             </div>
                         </div>
 
-                        <div className="flex flex-col items-center justify-center p-4 bg-orange-50/60 border border-orange-100/60 rounded-2xl mb-6">
-                            <span className="text-xs font-bold text-orange-600 uppercase tracking-widest mb-1">Time Left to Claim</span>
+                        {/* Timer Circle */}
+                        <div className="flex flex-col items-center justify-center p-4 bg-rose-50/60 border border-rose-100/60 rounded-2xl mb-5">
+                            <span className="text-[10px] font-bold text-rose-600 uppercase tracking-widest mb-1.5">Offer Countdown</span>
                             <CountdownTimer 
                                 endTime={activeOffer.expiresAt} 
                                 onExpire={() => {
                                     setPendingOffers(prev => prev.filter(o => o.bookingId !== activeOffer.bookingId));
                                 }} 
-                            />
+                             />
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
                             <button
                                 onClick={() => handleDeclineOffer(activeOffer.bookingId)}
-                                className="w-full py-3.5 px-4 rounded-2xl border border-slate-200 text-slate-700 font-bold text-sm hover:bg-slate-50 active:bg-slate-100 transition-all cursor-pointer text-center"
+                                className="w-full py-3.5 px-4 rounded-2xl border border-slate-200 text-slate-700 font-extrabold text-sm hover:bg-slate-50 active:bg-slate-100 transition-all cursor-pointer text-center"
                             >
                                 Decline
                             </button>

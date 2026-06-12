@@ -120,21 +120,37 @@ router.get('/tenants', async (_req, res) => {
                 )
             });
 
-            // Fetch platformFeePercentage + serviceLocation from tenant's own DB
+            // Fetch platformFeePercentage + serviceLocation + contact info from tenant's own DB
             let platformFeePercentage = 5;
             let serviceLocation = '';
             let logoUrl = null;
+            let phone: string | null = null;
+            let servicePhone: string | null = null;
+            let serviceEmail: string | null = null;
+            let serviceWhatsapp: string | null = null;
             try {
                 const tenantDb = await getTenantDbClient(t.id);
                 if (tenantDb) {
                     const tenantSettings = await tenantDb.query.tenant.findFirst({
                         where: eq(tenantTable.id, t.id),
-                        columns: { platformFeePercentage: true, serviceLocation: true, logoUrl: true }
+                        columns: {
+                            platformFeePercentage: true,
+                            serviceLocation: true,
+                            logoUrl: true,
+                            phone: true,
+                            servicePhone: true,
+                            serviceEmail: true,
+                            serviceWhatsapp: true,
+                        }
                     });
                     if (tenantSettings) {
                         platformFeePercentage = tenantSettings.platformFeePercentage ?? 5;
                         serviceLocation = tenantSettings.serviceLocation ?? '';
                         logoUrl = tenantSettings.logoUrl ?? null;
+                        phone = tenantSettings.phone ?? null;
+                        servicePhone = tenantSettings.servicePhone ?? null;
+                        serviceEmail = tenantSettings.serviceEmail ?? null;
+                        serviceWhatsapp = tenantSettings.serviceWhatsapp ?? null;
                     }
                 }
             } catch (_) {
@@ -148,6 +164,10 @@ router.get('/tenants', async (_req, res) => {
                 platformFeePercentage,
                 serviceLocation,
                 logoUrl,
+                phone,
+                servicePhone,
+                serviceEmail,
+                serviceWhatsapp,
                 _count: {
                     users: userCount,
                     customers: 0,

@@ -1,9 +1,8 @@
 import { Router } from 'express';
 import BookingController from '../controllers/BookingController';
-import { db, platformDb } from '../db';
+import { db } from '../db';
 import { customer as customerTable, tenant as tenantTable } from '../db/schema';
-import { tenants as platformTenants, tenantDatabaseRegistry } from '../db/platform-schema';
-import { connectionCacheManager } from '../db/connectionManager';
+
 import { tenantMiddleware } from '../middleware/tenant';
 import { eq } from 'drizzle-orm';
 import { geocodeAddress, reverseGeocodeCoords } from '../utils/geocoder';
@@ -117,55 +116,33 @@ router.get('/tenants/verify/:slug', async (req, res) => {
 
 /**
  * @route   GET /api/v1/public/locations
- * @desc    Get all unique service locations of active tenants
+ * @desc    Get service locations of the active tenant
  * @access  Public
  */
 router.get('/locations', async (_req, res) => {
     try {
-        // Query all active tenants from platform db
-        const activeTenants = await platformDb.select()
-            .from(platformTenants)
-            .where(eq(platformTenants.status, 'ACTIVE'));
+        // Query settings of the active tenant resolved by the tenantMiddleware
+        const tenantSettings = await db.select({
+            serviceLocation: tenantTable.serviceLocation,
+            serviceAreas: tenantTable.serviceAreas
+        })
+        .from(tenantTable)
+        .limit(1);
 
         const locationsSet = new Set<string>();
 
-        // For each active tenant, fetch service location from their db
-        await Promise.all(activeTenants.map(async (t) => {
-            try {
-                // Get registry
-                const registry = await platformDb.query.tenantDatabaseRegistry.findFirst({
-                    where: eq(tenantDatabaseRegistry.tenantId, t.id),
-                });
-                if (!registry) return;
-
-                // Resolve DB client
-                const tenantDb = await connectionCacheManager.getTenantDb(registry);
-                
-                // Query tenant settings
-                const tenantSettings = await tenantDb.select({
-                    serviceLocation: tenantTable.serviceLocation,
-                    serviceAreas: tenantTable.serviceAreas
-                })
-                .from(tenantTable)
-                .limit(1);
-
-                const loc = tenantSettings[0]?.serviceLocation;
-                if (loc && loc.trim().length > 0) {
-                    locationsSet.add(loc.trim());
+        const loc = tenantSettings[0]?.serviceLocation;
+        if (loc && loc.trim().length > 0) {
+            locationsSet.add(loc.trim());
+        }
+        const areas = tenantSettings[0]?.serviceAreas;
+        if (Array.isArray(areas)) {
+            areas.forEach(area => {
+                if (area && area.trim().length > 0) {
+                    locationsSet.add(area.trim());
                 }
-                const areas = tenantSettings[0]?.serviceAreas;
-                if (Array.isArray(areas)) {
-                    areas.forEach(area => {
-                        if (area && area.trim().length > 0) {
-                            locationsSet.add(area.trim());
-                        }
-                    });
-                }
-            } catch (err) {
-                // Log and ignore individual tenant connection issues
-                console.error(`Failed to fetch locations for tenant ${t.slug}:`, err);
-            }
-        }));
+            });
+        }
 
         const locations = Array.from(locationsSet).sort();
 
