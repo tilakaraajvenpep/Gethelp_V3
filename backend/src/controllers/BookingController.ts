@@ -813,8 +813,55 @@ class BookingController {
     }
 
     /**
+     * Get all available (PENDING, unassigned) bookings for the technician dashboard
+     * GET /api/v1/bookings/available
+     */
+    async getAvailableTickets(req: TenantRequest, res: Response): Promise<void> {
+        try {
+            const availableBookings = await db.query.booking.findMany({
+                where: and(
+                    eq(bookingTable.status, 'PENDING'),
+                    isNull(bookingTable.technicianId)
+                ),
+                with: {
+                    service: {
+                        columns: { id: true, name: true }
+                    },
+                    customer: {
+                        columns: { firstName: true, lastName: true, phone: true }
+                    }
+                },
+                orderBy: [asc(bookingTable.scheduledDate)],
+            });
+
+            const data = availableBookings.map(b => ({
+                id: b.id,
+                bookingNumber: b.bookingNumber,
+                scheduledDate: b.scheduledDate,
+                scheduledTime: b.scheduledTime,
+                serviceAddress: b.serviceAddress,
+                totalAmount: b.totalAmount,
+                status: b.status,
+                createdAt: b.createdAt,
+                service: b.service ? { name: b.service.name } : null,
+                customer: b.customer ? {
+                    firstName: b.customer.firstName,
+                    lastName: b.customer.lastName,
+                    phone: b.customer.phone,
+                } : null,
+            }));
+
+            res.json({ success: true, data });
+        } catch (error: any) {
+            logger.error('Get available tickets error:', error);
+            res.status(500).json({ success: false, error: error.message });
+        }
+    }
+
+    /**
      * Cancel a booking (Customer)
      */
+
     async cancelCustomerBooking(req: any, res: Response): Promise<void> {
         try {
             const { id } = req.params;

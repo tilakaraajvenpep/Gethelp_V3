@@ -40,6 +40,13 @@ router.post(
 
 
 /**
+ * @route   GET /api/v1/bookings/available
+ * @desc    Get all PENDING unassigned bookings (for technician dashboard)
+ * @access  API Key
+ */
+router.get('/available', BookingController.getAvailableTickets);
+
+/**
  * @route   GET /api/v1/bookings/:id
  * @desc    Get booking details
  * @access  API Key
